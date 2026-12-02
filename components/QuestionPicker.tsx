@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Button, chakra, Flex, IconButton, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, IconButton, Stack, Text } from "@chakra-ui/react";
 import { BookOpen, Dices, Flag, Play, RotateCcw } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { RichSelect, type RichOption } from "@/components/RichSelect";
@@ -37,56 +37,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const same = (a: AyahRef, b: AyahRef) => a.surah === b.surah && a.ayah === b.ayah;
-
-/** The same starts, each end put back where this round has it (one page, or half a page). */
-export const questionsForRound = (questions: string[], round: Round) =>
-  questions.map((text) => {
-    const q = parseQuestion(text);
-    return q ? questionText(questionFrom(q.start, round)) : text;
-  });
-
-// Tasfia (one page a question) or final (half a page): what the ends and the random picks follow.
-export function RoundChoice({ value, onChange, id }: { value: Round; onChange: (round: Round) => void; id?: string }) {
-  const { tx } = useI18n();
-  const options: { round: Round; title: string; detail: string }[] = [
-    { round: "TASFIA", title: tx("Tasfia"), detail: tx("One whole page from the start") },
-    { round: "FINAL", title: tx("Final"), detail: tx("Half a page from the start") },
-  ];
-  return (
-    <Flex id={id} role="radiogroup" aria-label={tx("Round")} gap="2" wrap="wrap">
-      {options.map((o) => {
-        const on = o.round === value;
-        return (
-          <chakra.button
-            key={o.round}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(o.round)}
-            textAlign="start"
-            px="4"
-            py="2.5"
-            rounded="lg"
-            borderWidth="2px"
-            borderColor={on ? "brand.700" : "border"}
-            bg={on ? "brand.50" : "bg"}
-            cursor="pointer"
-            _hover={{ borderColor: on ? "brand.700" : "gold.300" }}
-            flex={{ base: "1", sm: "initial" }}
-            minW="44"
-          >
-            <Text fontWeight="semibold" color="brand.900">
-              {o.title}
-            </Text>
-            <Text fontSize="xs" color="fg.muted">
-              {o.detail}
-            </Text>
-          </chakra.button>
-        );
-      })}
-    </Flex>
-  );
-}
 
 // One question, as on the organisers' sheet: where the participant starts (a juz of this
 // question's ten: question 1 juz 1–10, question 2 juz 11–20, question 3 juz 21–30, then a surah

@@ -12,7 +12,7 @@ export interface QueuedRegistration {
   input: RegistrationInput;
   terms: TermsAcceptance;
   photo: Blob;
-  idDocument: Blob;
+  idDocument: Blob | null; // under 18 it may be left out
   savedAt: number;
   // The server answered but refused it (terms changed, link closed…): no automatic retry; the
   // person gets it back in the form to fix and send.

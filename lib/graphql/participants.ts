@@ -38,6 +38,7 @@ export interface ParticipantRow {
   status: ParticipantStatus;
   finalist: boolean; // among the best who passed: goes to the final
   inFinal: boolean; // the finalists, fixed when the admin started the final
+  finalOrder: number | null; // place in the final's order of passage; null = the tasfia numbers
   finalScore: number | null; // the final's score: the judges' average there, null until then
   sheetsSubmitted: number; // judges who submitted their sheet
   registeredAt: string;
@@ -72,7 +73,8 @@ export interface Counts {
 export interface Settings {
   passMark: number;
   maxScore: number;
-  judgeCount: number; // judges who must submit before the average counts
+  judgeCount: number; // judges who must submit a tasfia sheet before the average counts
+  finalJudgeCount: number; // the same for the final (its own panel: judges may join once it started)
   finalistCount: number; // the best this many of those who passed go to the final
   // The judge who alone calls participants to the stage; null = any judge may call.
   // Only in the SETTINGS and PARTICIPANT_COUNTS queries.
@@ -118,6 +120,7 @@ const ROW_FIELDS = gql`
     status
     finalist
     inFinal
+    finalOrder
     finalScore
     # Lists are about the tasfia (the round everyone recites in).
     sheetsSubmitted(round: TASFIA)
@@ -201,6 +204,7 @@ export const PARTICIPANT_COUNTS: TypedDocumentNode<{ participantCounts: Counts; 
       passMark
       maxScore
       judgeCount
+      finalJudgeCount
       finalistCount
       chiefJudgeId
       chiefJudgeName
@@ -223,6 +227,7 @@ export const PARTICIPANT: TypedDocumentNode<
       passMark
       maxScore
       judgeCount
+      finalJudgeCount
       finalistCount
       updatedAt
     }
@@ -295,12 +300,22 @@ export const DELETE_PARTICIPANT: TypedDocumentNode<{ deleteParticipant: boolean 
   }
 `;
 
+// True once the first envelope is drawn: the order of passage can no longer change.
+export const ORDER_LOCKED: TypedDocumentNode<{ settings: { orderLocked: boolean } }> = gql`
+  query OrderLocked {
+    settings {
+      orderLocked
+    }
+  }
+`;
+
 export const SETTINGS: TypedDocumentNode<{ settings: Settings }> = gql`
   query Settings {
     settings {
       passMark
       maxScore
       judgeCount
+      finalJudgeCount
       finalistCount
       chiefJudgeId
       chiefJudgeName
@@ -320,6 +335,7 @@ export const UPDATE_SETTINGS: TypedDocumentNode<
       passMark
       maxScore
       judgeCount
+      finalJudgeCount
       finalistCount
       updatedAt
     }
@@ -331,6 +347,20 @@ export const SET_JUDGE_COUNT: TypedDocumentNode<{ updateSettings: { judgeCount: 
   mutation SetJudgeCount($judgeCount: Int!) {
     updateSettings(input: { judgeCount: $judgeCount }) {
       judgeCount
+      finalJudgeCount
+      updatedAt
+    }
+  }
+`;
+
+// Only the final's panel (the Team page, once the final started): the tasfia's stays as it was.
+export const SET_FINAL_JUDGE_COUNT: TypedDocumentNode<
+  { updateSettings: { finalJudgeCount: number; updatedAt: string } },
+  { finalJudgeCount: number }
+> = gql`
+  mutation SetFinalJudgeCount($finalJudgeCount: Int!) {
+    updateSettings(input: { finalJudgeCount: $finalJudgeCount }) {
+      finalJudgeCount
       updatedAt
     }
   }
@@ -378,7 +408,7 @@ export const REGISTER_PARTICIPANT = /* GraphQL */ `
     $token: String!
     $input: RegisterParticipantInput!
     $photo: File!
-    $idDocument: File!
+    $idDocument: File
   ) {
     registerParticipant(token: $token, input: $input, photo: $photo, idDocument: $idDocument) {
       fullName
@@ -395,6 +425,7 @@ export const SET_RESULTS_PUBLISHED: TypedDocumentNode<
       passMark
       maxScore
       judgeCount
+      finalJudgeCount
       finalistCount
       resultsPublished
       resultsPublishedAt

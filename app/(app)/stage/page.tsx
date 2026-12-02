@@ -14,7 +14,7 @@ import { NumberTag } from "@/components/NumberTag";
 import { ParticipantPhoto } from "@/components/ParticipantPhoto";
 import { readApiError } from "@/lib/errors";
 import { ME } from "@/lib/graphql/auth";
-import { byPassageOrder, PARTICIPANT_SHEETS, STAGE, STAGE_QUEUE, type JudgeSheet, type QueueParticipant, type Round } from "@/lib/graphql/judging";
+import { byRoundOrder, PARTICIPANT_SHEETS, passagePlace, STAGE, STAGE_QUEUE, type JudgeSheet, type QueueParticipant, type Round } from "@/lib/graphql/judging";
 import { PARTICIPANT_COUNTS } from "@/lib/graphql/participants";
 import { useI18n } from "@/lib/i18n";
 import { MARK_TYPES } from "@/lib/marks";
@@ -32,7 +32,8 @@ export default function StagePage() {
   const round: Round = stage.data?.stage.round ?? "TASFIA";
   const final = round === "FINAL";
   const onStage = finished ? null : (stage.data?.stage.participant ?? null);
-  const judgeCount = counts.data?.settings.judgeCount ?? 4;
+  // Each round has its own panel (judges may join the final).
+  const judgeCount = (final ? counts.data?.settings.finalJudgeCount : counts.data?.settings.judgeCount) ?? 4;
   const { tx } = useI18n();
 
   return (
@@ -214,11 +215,14 @@ function LiveSheet({ sheet: s }: { sheet: JudgeSheet }) {
 // In the final, only the finalists are in the order.
 function Order({ onStageId, round }: { onStageId: string | null; round: Round }) {
   const { data } = useQuery(STAGE_QUEUE);
-  const all = byPassageOrder((data?.participants ?? []).filter((p) => round === "TASFIA" || p.inFinal));
-  const called = all.filter((p) => p.envelope || p.id === onStageId).map((p) => p.number ?? 0);
+  const all = byRoundOrder(data?.participants ?? [], round);
+  const called = all.filter((p) => p.envelope || p.id === onStageId).map((p) => passagePlace(p, round) ?? 0);
   const reached = called.length ? Math.max(...called) : 0;
   const notYet = all.filter((p) => !p.envelope && p.id !== onStageId);
-  const late = notYet.filter((p) => p.number !== null && p.number < reached);
+  const late = notYet.filter((p) => {
+    const place = passagePlace(p, round);
+    return place !== null && place < reached;
+  });
   const waiting = notYet.filter((p) => !late.includes(p));
   const recited = all.filter((p) => p.envelope && p.id !== onStageId);
   const { tx } = useI18n();

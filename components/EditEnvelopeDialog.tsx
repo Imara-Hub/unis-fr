@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation } from "@apollo/client/react";
-import { Box, Button, Circle, CloseButton, Dialog, Flex, Portal, SimpleGrid, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Circle, CloseButton, Dialog, Flex, Portal, SimpleGrid, Text } from "@chakra-ui/react";
 import { Dices, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { MushafPage } from "@/components/MushafPage";
-import { QuestionPicker, questionsForRound, RoundChoice } from "@/components/QuestionPicker";
+import { QuestionPicker } from "@/components/QuestionPicker";
 import { toaster } from "@/components/Toaster";
 import { readApiError } from "@/lib/errors";
 import { UPDATE_ENVELOPE, type Envelope, type Round } from "@/lib/graphql/judging";
@@ -25,7 +25,8 @@ export function EditEnvelopeDialog({ envelope, onClose }: { envelope: Envelope; 
       return parsed ? questionText(parsed) : "";
     }),
   );
-  const [round, setRound] = useState<Round>(envelope.round ?? "TASFIA");
+  // An envelope stays in the round it was created for (the server refuses a change).
+  const round: Round = envelope.round ?? "TASFIA";
   const [preview, setPreview] = useState<number | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -69,16 +70,11 @@ export function EditEnvelopeDialog({ envelope, onClose }: { envelope: Envelope; 
               </Flex>
             </Dialog.Header>
             <Dialog.Body>
-              <RoundChoice
-                value={round}
-                onChange={(next) => {
-                  setRound(next);
-                  setQuestions((all) => questionsForRound(all, next));
-                }}
-              />
-              <Box mt="4">
-                <ErrorAlert message={error} />
-              </Box>
+              {/* The round is fixed: final envelopes are created on the Final page, never moved over from the tasfia. */}
+              <Badge variant="outline" colorPalette={round === "FINAL" ? "orange" : "teal"} mb="4">
+                {round === "FINAL" ? tx("Final") : tx("Tasfia")}
+              </Badge>
+              <ErrorAlert message={error} />
               <SimpleGrid columns={{ base: 1, md: 3 }} gap="4" mt={error ? "4" : "0"}>
                 {questions.map((q, i) => (
                   <QuestionPicker

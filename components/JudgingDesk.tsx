@@ -30,10 +30,13 @@ import {
   JUDGING_PARTICIPANT,
   MY_SHEET_VERSION,
   SAVE_SHEET,
+  questionMax,
+  rulesOf,
+  sautiAdds,
   SCORING_RULES,
   STAGE,
   STAGE_QUEUE,
-  byPassageOrder,
+  byRoundOrder,
   questionScore,
   sheetTotal,
   type Marks,
@@ -79,7 +82,7 @@ export function JudgingDesk() {
   );
   // The order of passage: the admin's numbers (N° 1 first), the unnumbered after by registration.
   const all = useMemo(
-    () => byPassageOrder((queue.data?.participants ?? []).filter((p) => round === "TASFIA" || p.inFinal)),
+    () => byRoundOrder(queue.data?.participants ?? [], round),
     [queue.data, round],
   );
   const waiting = all.filter((p) => !p.envelope && p.id !== onStage?.id);
@@ -89,8 +92,9 @@ export function JudgingDesk() {
   const error = stage.error ?? rules.error ?? queue.error;
   // A failed reload keeps what was loaded: the open sheet (and its unsaved taps) must never be
   // swapped for an error. The error replaces the page only when nothing could be loaded at all.
-  if (!rules.data || !stage.data) return error ? <ErrorAlert message={readApiError(error).message} /> : <Text color="fg.muted">{tx("Loading…")}</Text>;
-  const r = rules.data.scoringRules;
+  // The sheet of the round on stage: the tasfia's, then the final's (40, 30, 30, no presence point).
+  const r = rulesOf(rules.data, round);
+  if (!r || !stage.data) return error ? <ErrorAlert message={readApiError(error).message} /> : <Text color="fg.muted">{tx("Loading…")}</Text>;
 
   const correcting = viewId && viewId !== onStage?.id;
   // Everyone has recited and the last one on stage has every judge's sheet: the competition is
@@ -1182,10 +1186,11 @@ function Sheet({
   const onSauti = active >= sautiStep;
   const q = marks[Math.min(active, sautiStep - 1)]!;
   const deleted = q.fath >= rules.fathLimit;
-  // The sauti is shared by the questions, a third each; a deleted question gets none of it.
+  // The sauti is shared by the questions in proportion to their points (a third each in the tasfia;
+  // 2 / 1.5 / 1.5 in the final); a deleted question gets none of it.
   const live = marks.filter((m) => m.fath < rules.fathLimit).length;
   const allGone = live === 0;
-  const sautiAdds = sauti === null ? null : round((sauti * live) / rules.questions);
+  const sautiAdded = sauti === null ? null : sautiAdds(marks, sauti, rules);
 
   // 1. One glassy row: who is reciting, then the pages (questions, then sauti) as small steps,
   // then the rules. Kept low so the mushaf gets the room.
@@ -1517,11 +1522,11 @@ function Sheet({
     <Text fontSize="sm" color={live < texts.length ? "gold.200" : "whiteAlpha.700"}>
       {allGone
         ? tx("All questions deleted: no sauti.")
-        : sautiAdds === null
+        : sautiAdded === null
           ? live < texts.length
             ? tx("Sauti counts only for the {live} question(s) not deleted.", { live })
             : tx("Sauti is shared by the {n} questions.", { n: texts.length })
-          : tx("Sauti adds {pts} points ({live} of {n} questions)", { pts: sautiAdds, live, n: texts.length })}
+          : tx("Sauti adds {pts} points ({live} of {n} questions)", { pts: sautiAdded, live, n: texts.length })}
     </Text>
   );
   const sautiButtons = (
@@ -1735,7 +1740,7 @@ function Sheet({
                       {questionLabel(texts[i]!)}
                     </Text>
                     <Text fontWeight="bold" color={gone ? "red.200" : "white"} fontVariantNumeric="tabular-nums">
-                      {gone ? tx("Deleted · 0") : `${questionScore(m, sauti, rules)} / ${rules.questionPoints}`}
+                      {gone ? tx("Deleted · 0") : `${questionScore(m, i, sauti, rules)} / ${questionMax(rules, i)}`}
                     </Text>
                   </Box>
                 </chakra.button>
@@ -2176,7 +2181,7 @@ function SheetReview({
                         </Text>
                         <Flex align="center" gap="2">
                           <Text fontWeight="bold" color={gone ? "red.600" : "brand.900"} fontVariantNumeric="tabular-nums">
-                            {gone ? tx("Deleted · 0") : `${questionScore(m, sauti, rules)} / ${rules.questionPoints}`}
+                            {gone ? tx("Deleted · 0") : `${questionScore(m, i, sauti, rules)} / ${questionMax(rules, i)}`}
                           </Text>
                           <Button size="xs" variant="outline" onClick={() => onEdit(i)}>
                             <Pencil size={13} aria-hidden />
@@ -2204,11 +2209,11 @@ function SheetReview({
                     <MarkName mark={SAUTI} /> {sauti ?? "—"} / {rules.sautiMax}
                     {sauti !== null &&
                       ` → ${tx("+{pts} ({live} of {n} questions)", {
-                        pts: round((sauti * marks.filter((m) => m.fath < rules.fathLimit).length) / rules.questions),
+                        pts: sautiAdds(marks, sauti, rules),
                         live: marks.filter((m) => m.fath < rules.fathLimit).length,
                         n: marks.length,
                       })}`}{" "}
-                    · {tx("Presence")} +{rules.presencePoints}
+                    {rules.presencePoints > 0 && <> · {tx("Presence")} +{rules.presencePoints}</>}
                   </Text>
                   <Text fontWeight="bold" fontSize="lg" color="brand.900" fontVariantNumeric="tabular-nums">
                     {total ?? "—"} / 100

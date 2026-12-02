@@ -28,6 +28,7 @@ import { CompetitionBand } from "@/components/brand/CompetitionTitle";
 import { FormField } from "@/components/FormField";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { API_ORIGIN } from "@/lib/api";
+import { ageOf } from "@/lib/dates";
 import { readApiError } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -40,6 +41,7 @@ import {
   type RegistrarInstitutionType,
 } from "@/lib/graphql/participants";
 import {
+  ID_DOCUMENT_AGE,
   MAX_AGE,
   PASSPORT_RATIO,
   PhotoTooSmallError,
@@ -159,6 +161,7 @@ const FIELD_OF_CODE: Record<string, keyof FormState | "photo" | "idDocument" | "
   TERMS_CHANGED: "acceptTerms",
   INVALID_PHOTO: "photo",
   INVALID_ID_DOCUMENT: "idDocument",
+  ID_DOCUMENT_REQUIRED: "idDocument",
 };
 
 // The competition banner above the form.
@@ -498,6 +501,8 @@ function RegistrationForm({
   const [preparingId, setPreparingId] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // The ID card or passport is required from 18 years old (age today), optional below.
+  const idRequired = form.dateOfBirth ? ageOf(form.dateOfBirth) >= ID_DOCUMENT_AGE : null;
   const [error, setError] = useState<string | null>(null);
 
   // Free the preview image memory when it changes or the page closes.
@@ -601,7 +606,7 @@ function RegistrationForm({
       setFieldErrors({ gender: tr.errChooseOne });
       return;
     }
-    if (!idDocument) {
+    if (!idDocument && idRequired) {
       setFieldErrors({ idDocument: tr.errAddId });
       return;
     }
@@ -652,7 +657,7 @@ function RegistrationForm({
   const missing =
     requiredFields(form).some((k) => !form[k]) ||
     !photo ||
-    !idDocument ||
+    (idRequired !== false && !idDocument) ||
     !accepted;
 
   return (
@@ -815,6 +820,7 @@ function RegistrationForm({
             preview={idPreview}
             preparing={preparingId}
             error={fieldErrors.idDocument}
+            required={idRequired}
             onFile={onIdDocumentChosen}
           />
         </Section>
@@ -1119,11 +1125,13 @@ function IdDocumentPicker({
   preview,
   preparing,
   error,
+  required,
   onFile,
 }: {
   preview: string | null;
   preparing: boolean;
   error?: string;
+  required: boolean | null; // null: no date of birth yet
   onFile: (file: File) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1202,6 +1210,21 @@ function IdDocumentPicker({
         <Stack gap="3" flex="1" minW="0">
           <Text fontSize="sm" color="fg.muted">
             {tr.idIntro}
+          </Text>
+          <Text
+            fontSize="sm"
+            fontWeight="medium"
+            px="3"
+            py="2"
+            rounded="lg"
+            bg={required === false ? "green.50" : "gold.50"}
+            color={required === false ? "green.800" : "brand.900"}
+          >
+            {required === null
+              ? tr.idRequiredFrom(ID_DOCUMENT_AGE)
+              : required
+                ? tr.idRequiredAdult(ID_DOCUMENT_AGE)
+                : tr.idOptionalMinor(ID_DOCUMENT_AGE)}
           </Text>
           <List.Root gap="1.5" variant="plain">
             {tr.idRules.map((rule) => (

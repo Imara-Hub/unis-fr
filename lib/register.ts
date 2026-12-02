@@ -37,6 +37,9 @@ export interface RegistrationInput {
 export const PROVINCES = ["Bujumbura", "Buhumuza", "Burunga", "Butanyerere", "Gitega"] as const;
 // The flyer: "umri usio zidi 29".
 export const MAX_AGE = 29;
+// From this age (on the day of registration) the ID card or passport is required; younger
+// participants may leave it out. Same rule on the server (ID_DOCUMENT_AGE).
+export const ID_DOCUMENT_AGE = 18;
 
 // Passport photo: 35 × 45 mm, portrait. Every photo is cropped to this shape.
 export const PASSPORT_RATIO = 35 / 45;
@@ -109,7 +112,7 @@ export async function registerParticipant(
   input: RegistrationInput,
   terms: TermsAcceptance,
   photo: Blob,
-  idDocument: Blob,
+  idDocument: Blob | null, // null: under 18, sent without one
 ): Promise<{ fullName: string } | ApiError> {
   const form = new FormData();
   form.append(
@@ -124,16 +127,16 @@ export async function registerParticipant(
       },
     }),
   );
-  form.append("map", JSON.stringify({ 0: ["variables.photo"], 1: ["variables.idDocument"] }));
+  form.append("map", JSON.stringify(idDocument ? { 0: ["variables.photo"], 1: ["variables.idDocument"] } : { 0: ["variables.photo"] }));
   form.append("0", photo, "photo.jpg");
-  form.append("1", idDocument, "id-document.jpg");
+  if (idDocument) form.append("1", idDocument, "id-document.jpg");
 
   // A weak connection can stall without ever failing: give up after a while and treat it as no
   // connection, so the registration waits on the phone and goes again (instead of a spinner for
   // ever, and a queue that never moves on). The wait grows with what is sent: on 2G two photos take
   // a minute or two, and a fixed limit would cut every try short, the queued ones too.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), registerTimeoutMs(photo.size + idDocument.size));
+  const timer = setTimeout(() => controller.abort(), registerTimeoutMs(photo.size + (idDocument?.size ?? 0)));
   try {
     let res: Response;
     try {

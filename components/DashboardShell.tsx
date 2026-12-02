@@ -23,7 +23,7 @@ import { DropdownCard, dropdownItemStyle, ItemBadge } from "@/components/Dropdow
 
 // Pages in the sidebar, and which roles see them. New features add a line here.
 const NAV: { href: string; label: AppKey; icon: LucideIcon; roles: Role[] }[] = [
-  { href: "/dashboard", label: "Overview", icon: House, roles: ["ADMIN", "STAFF"] },
+  { href: "/dashboard", label: "Dashboard", icon: House, roles: ["ADMIN", "STAFF"] },
   { href: "/dashboard", label: "Judging", icon: Scale, roles: ["JUDGE"] }, // the judging desk
   { href: "/stage", label: "Live stage", icon: Mic, roles: ["ADMIN", "STAFF"] }, // watch the judging (read only)
   { href: "/registrations", label: "Registrations", icon: ClipboardCheck, roles: ["ADMIN"] }, // review queue
@@ -62,7 +62,7 @@ function Logo({ compact, dark }: { compact?: boolean; dark?: boolean }) {
       rounded="sm"
       _focusVisible={{ outline: "2px solid", outlineColor: "gold.300", outlineOffset: "4px" }}
     >
-      <NextLink href="/dashboard" aria-label={tx("UNIS Musabaqa, overview")}>
+      <NextLink href="/dashboard" aria-label={tx("UNIS Musabaqa, dashboard")}>
         <LogoBadge size={compact ? 36 : 46} priority />
         <Box lineHeight="1.1">
           <Text fontFamily="display" fontSize={compact ? "lg" : "xl"} letterSpacing="0.16em">

@@ -33,6 +33,7 @@ import type { AppKey } from "@/lib/i18n";
 import {
   PARTICIPANT_COUNTS,
   SET_CHIEF_JUDGE,
+  SET_FINAL_JUDGE_COUNT,
   SET_JUDGE_COUNT,
   SETTINGS,
 } from "@/lib/graphql/participants";
@@ -46,6 +47,7 @@ import {
   type InvitationStatus,
   type StaffInvitation,
 } from "@/lib/graphql/staff";
+import { STAGE } from "@/lib/graphql/judging";
 import { useI18n } from "@/lib/i18n";
 
 const INVITATION_COLORS: Record<InvitationStatus, string> = {
@@ -125,16 +127,22 @@ export default function TeamPage() {
 
 // How many judges sit on the panel: the admin decides, any number from 1 to 20. The final score
 // of a participant is the average of that many sheets. Saved as soon as it is changed.
+// Once the final started, the tasfia's panel is fixed (the finalists came from its scores): the
+// card then sets the final's own panel, so new judges can join it.
 function PanelSizeCard() {
   const settings = useQuery(SETTINGS);
   const team = useQuery(TEAM);
-  const [setJudgeCount, { loading }] = useMutation(SET_JUDGE_COUNT, {
-    refetchQueries: [{ query: SETTINGS }, { query: PARTICIPANT_COUNTS }],
-  });
+  const stage = useQuery(STAGE, { fetchPolicy: "cache-and-network" });
+  const final = stage.data?.stage.round === "FINAL";
+  const refetchQueries = [{ query: SETTINGS }, { query: PARTICIPANT_COUNTS }];
+  const [setJudgeCount, tasfiaSave] = useMutation(SET_JUDGE_COUNT, { refetchQueries });
+  const [setFinalJudgeCount, finalSave] = useMutation(SET_FINAL_JUDGE_COUNT, { refetchQueries });
+  const loading = tasfiaSave.loading || finalSave.loading;
   const [error, setError] = useState<string | null>(null);
   const { tx } = useI18n();
 
-  const count = settings.data?.settings.judgeCount;
+  const tasfiaCount = settings.data?.settings.judgeCount;
+  const count = final ? settings.data?.settings.finalJudgeCount : tasfiaCount;
   const active = team.data?.users.filter(
     (u) => u.role === "JUDGE" && u.isActive,
   ).length;
@@ -143,7 +151,8 @@ function PanelSizeCard() {
     if (next < 1 || next > 20) return;
     setError(null);
     try {
-      await setJudgeCount({ variables: { judgeCount: next } });
+      if (final) await setFinalJudgeCount({ variables: { finalJudgeCount: next } });
+      else await setJudgeCount({ variables: { judgeCount: next } });
     } catch (err) {
       setError(readApiError(err).message);
     }
@@ -159,12 +168,17 @@ function PanelSizeCard() {
         >
           <Box flex="1">
             <Heading size="md" color="brand.900">
-              {tx("Judges on the panel")}
+              {final ? tx("Judges on the final's panel") : tx("Judges on the panel")}
             </Heading>
             <Text fontSize="sm" color="fg.muted" mt="1">
-              {tx(
-                "You choose how many judges mark each participant. The final score is the average of their sheets, once all of them have submitted.",
-              )}
+              {final
+                ? tx(
+                    "The final has started: the tasfia stays as {n} judges marked it. Here you choose how many judges mark each finalist; invite new judges below and add them to this panel.",
+                    { n: tasfiaCount ?? "…" },
+                  )
+                : tx(
+                    "You choose how many judges mark each participant. The final score is the average of their sheets, once all of them have submitted.",
+                  )}
             </Text>
             {count !== undefined && active !== undefined && (
               <Text

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { PrintShell, today, ToolbarChoice, upper, usePrintAccess } from "@/components/print/Letterhead";
 import { PrintedTable } from "@/components/print/PrintedTable";
 import { readApiError } from "@/lib/errors";
-import { byPassageOrder } from "@/lib/graphql/judging";
+import { byRoundOrder } from "@/lib/graphql/judging";
 import { PARTICIPANTS, type ParticipantRow } from "@/lib/graphql/participants";
 import { useI18n } from "@/lib/i18n";
 
@@ -20,7 +20,7 @@ export default function OrderPrintPage() {
   const finalOn = all.some((p) => p.inFinal);
   const [picked, setRound] = useState<"TASFIA" | "FINAL" | null>(null);
   const round = picked ?? (finalOn ? "FINAL" : "TASFIA");
-  const rows = useMemo(() => byPassageOrder(round === "FINAL" ? all.filter((p) => p.inFinal) : all), [all, round]);
+  const rows = useMemo(() => byRoundOrder(all, round), [all, round]);
   const [place, setPlace] = useState("");
   const [title, setTitle] = useState<Partial<Record<string, string>>>({});
 

@@ -5,7 +5,7 @@ import { Cake, GraduationCap, MapPin, User } from "lucide-react";
 import { StarLattice } from "@/components/brand/Octagram";
 import { ParticipantPhoto } from "@/components/ParticipantPhoto";
 import { ageOf } from "@/lib/dates";
-import type { ScoringRules } from "@/lib/graphql/judging";
+import { questionMax, sameQuestions, sautiShares, type ScoringRules } from "@/lib/graphql/judging";
 import { useI18n } from "@/lib/i18n";
 import { questionLabel } from "@/lib/quran/label";
 import { MarkName } from "@/components/MarkName";
@@ -152,7 +152,7 @@ export function RulesCard({ rules: r }: { rules: ScoringRules }) {
     <Card.Root>
       <Card.Body p={{ base: "4", md: "6" }} gap="4">
         <Heading size="sm" color="brand.900">
-          {tx("How the sheet is marked (Alama)")}
+          {r.round === "FINAL" ? tx("How the final's sheet is marked") : tx("How the sheet is marked (Alama)")}
         </Heading>
         <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} gap="3">
           {rows.map((row) => (
@@ -175,20 +175,34 @@ export function RulesCard({ rules: r }: { rules: ScoringRules }) {
           ))}
         </SimpleGrid>
         <Stack gap="1" fontSize="sm" color="fg.muted">
-          <Text>• {tx("Each question is worth {n} points. Every mistake counts.", { n: r.questionPoints })}</Text>
+          <Text>
+            •{" "}
+            {sameQuestions(r)
+              ? tx("Each question is worth {n} points. Every mistake counts.", { n: r.questionPoints })
+              : tx("Question 1 is worth {first} points, the others {rest}. Every mistake counts.", { first: questionMax(r, 0), rest: questionMax(r, 1) })}
+          </Text>
           <Text>• {tx("Kusita: each time the participant hesitates (ku sita), 1 point is taken off. It never deletes the question.")}</Text>
           <Text>• {tx("Reminder number {n} (●) deletes the question: it gets 0 and you move on to the next one.", { n: r.fathLimit })}</Text>
           <Text>
-            • {tx("{n} questions of {points} points, plus {presence} for being present: total 100.", {
-              n: r.questions,
-              points: r.questionPoints,
-              presence: r.presencePoints,
-            })}
+            •{" "}
+            {r.presencePoints > 0
+              ? tx("{n} questions of {points} points, plus {presence} for being present: total 100.", {
+                  n: r.questions,
+                  points: r.questionPoints,
+                  presence: r.presencePoints,
+                })
+              : tx("Questions of {list} points: total 100. No point for being present.", { list: r.points.join(" + ") })}
           </Text>
           <Text>
-            • {tx("The voice (sauti, out of {sauti}) is inside the questions: a third in each. A deleted question loses its third too.", {
-              sauti: r.sautiMax,
-            })}
+            •{" "}
+            {sameQuestions(r)
+              ? tx("The voice (sauti, out of {sauti}) is inside the questions: a third in each. A deleted question loses its third too.", {
+                  sauti: r.sautiMax,
+                })
+              : tx("The voice (sauti, out of {sauti}) is inside the questions, in proportion to their points: {shares}. A deleted question loses its share too.", {
+                  sauti: r.sautiMax,
+                  shares: sautiShares(r).join(" / "),
+                })}
           </Text>
           <Text>• {tx("The final score is the average of all the judges’ sheets.")}</Text>
         </Stack>

@@ -6,11 +6,16 @@ import type { ParticipantDetail } from "./participants";
 export type { Round };
 
 // The paper "ALAMA" sheet: numbers come from the server so screens and results always agree.
+// The sheet of one round. Tasfia: 33 + 33 + 33 + 1 presence point. Final: 40 + 30 + 30, no
+// presence point. Both total 100.
 export interface ScoringRules {
+  round: Round;
   questions: number;
-  questionPoints: number; // 33: the recitation plus its third of the sauti
-  sautiMax: number; // 5, given once, a third inside each question
-  presencePoints: number; // 1: 3 × 33 + 1 = 100
+  points: number[]; // each question's points: the recitation plus its share of the sauti
+  questionPoints: number; // the first question's points (older screens)
+  sautiMax: number; // 5, given once, shared by the questions in proportion to their points
+  presencePoints: number; // 1 in the tasfia, 0 in the final
+  total: number; // 100
   fathLimit: number;
   fathPenalty: number;
   tanbihPenalty: number;
@@ -151,21 +156,37 @@ const JUDGING_PARTICIPANT_FIELDS = gql`
   ${SHEET_FIELDS}
 `;
 
-export const SCORING_RULES: TypedDocumentNode<{ scoringRules: ScoringRules }> = gql`
-  query ScoringRules {
-    scoringRules {
-      questions
-      questionPoints
-      sautiMax
-      presencePoints
-      fathLimit
-      fathPenalty
-      tanbihPenalty
-      tajweedPenalty
-      kusitaPenalty
-    }
+// Both rounds' rules at once: a desk that moves on to the final already has them (also offline).
+const RULES_FIELDS = gql`
+  fragment ScoringRulesFields on ScoringRules {
+    round
+    questions
+    points
+    questionPoints
+    sautiMax
+    presencePoints
+    total
+    fathLimit
+    fathPenalty
+    tanbihPenalty
+    tajweedPenalty
+    kusitaPenalty
   }
 `;
+export const SCORING_RULES: TypedDocumentNode<{ tasfia: ScoringRules; final: ScoringRules }> = gql`
+  query ScoringRules {
+    tasfia: scoringRules(round: TASFIA) {
+      ...ScoringRulesFields
+    }
+    final: scoringRules(round: FINAL) {
+      ...ScoringRulesFields
+    }
+  }
+  ${RULES_FIELDS}
+`;
+// The rules of a round from that answer; null for an answer saved by an older version (offline copy).
+export const rulesOf = (data: { tasfia?: ScoringRules; final?: ScoringRules } | undefined, round: Round) =>
+  (round === "FINAL" ? data?.final : data?.tasfia) ?? null;
 
 // The participant's envelope, sheets and sheet count are those of the round on stage (`round`):
 // the tasfia, then the final once the admin starts it.
@@ -344,9 +365,18 @@ export const DELETE_ENVELOPE: TypedDocumentNode<{ deleteEnvelope: boolean }, { i
 `;
 
 // Every envelope not drawn yet; returns how many were deleted (drawn ones stay).
-export const DELETE_UNUSED_ENVELOPES: TypedDocumentNode<{ deleteUnusedEnvelopes: number }, Record<string, never>> = gql`
-  mutation DeleteUnusedEnvelopes {
-    deleteUnusedEnvelopes
+// Of one round (each Questions page deletes only its own).
+export const DELETE_UNUSED_ENVELOPES: TypedDocumentNode<{ deleteUnusedEnvelopes: number }, { round: Round }> = gql`
+  mutation DeleteUnusedEnvelopes($round: EnvelopeRound) {
+    deleteUnusedEnvelopes(round: $round)
+  }
+`;
+
+// Every envelope already drawn, of one round; returns how many were deleted. A participant who
+// drew one draws again while no judge has submitted a sheet; a submitted score stays.
+export const DELETE_USED_ENVELOPES: TypedDocumentNode<{ deleteUsedEnvelopes: number }, { round: Round }> = gql`
+  mutation DeleteUsedEnvelopes($round: EnvelopeRound) {
+    deleteUsedEnvelopes(round: $round)
   }
 `;
 
@@ -367,26 +397,41 @@ export const DRAW_ENVELOPE: TypedDocumentNode<{ drawEnvelope: { updatedAt: strin
 `;
 
 // Same rules as the server (lib/sheet.ts there), for the live preview while marking.
-// A question of 33 = 31.33 for the recitation (mistakes come off it, never below 0) + a third of
-// the sauti (1.67 at most). The 3rd Fath deletes it: 0, its share of the sauti included.
-function questionPoints(q: Marks, sauti: number | null, r: ScoringRules) {
+// Question i holds a share of the sauti in proportion to its points (tasfia 1.67 each; final
+// 2 / 1.5 / 1.5 at sauti 5); the rest is the recitation, which mistakes come off (never below 0).
+// The 3rd Fath deletes the question: 0, its share of the sauti included.
+const pointsOf = (r: ScoringRules, i: number) => r.points?.[i] ?? r.questionPoints;
+const questionsTotal = (r: ScoringRules) => Array.from({ length: r.questions }, (_, i) => pointsOf(r, i)).reduce((a, b) => a + b, 0);
+// Question i's share of a sauti (at most sautiMax).
+const sautiShare = (r: ScoringRules, i: number, sauti: number) => (sauti * pointsOf(r, i)) / questionsTotal(r);
+
+function questionPoints(q: Marks, i: number, sauti: number | null, r: ScoringRules) {
   if (q.fath >= r.fathLimit) return 0;
-  const recitation = r.questionPoints - r.sautiMax / r.questions;
+  const recitation = pointsOf(r, i) - sautiShare(r, i, r.sautiMax);
   const lost =
     q.fath * r.fathPenalty + q.tanbih * r.tanbihPenalty + q.tajweed * r.tajweedPenalty + (q.kusita ?? 0) * r.kusitaPenalty;
-  return Math.max(0, recitation - lost) + (sauti ?? 0) / r.questions;
+  return Math.max(0, recitation - lost) + sautiShare(r, i, sauti ?? 0);
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-// One question out of 33 (sauti not given yet counts as 0).
-export const questionScore = (q: Marks, sauti: number | null, r: ScoringRules) => round2(questionPoints(q, sauti, r));
+// Question i (0-based) out of its points (sauti not given yet counts as 0).
+export const questionScore = (q: Marks, i: number, sauti: number | null, r: ScoringRules) => round2(questionPoints(q, i, sauti, r));
+// Question i's points (33; or 40, 30, 30 in the final).
+export const questionMax = (r: ScoringRules, i: number) => pointsOf(r, i);
+// What the sauti adds to the sheet: the shares of the questions not deleted.
+export const sautiAdds = (marks: Marks[], sauti: number, r: ScoringRules) =>
+  round2(marks.reduce((sum, m, i) => sum + (m.fath >= r.fathLimit ? 0 : sautiShare(r, i, sauti)), 0));
+// Each question's share of a full sauti, e.g. [1.67, 1.67, 1.67] or [2, 1.5, 1.5].
+export const sautiShares = (r: ScoringRules) => Array.from({ length: r.questions }, (_, i) => round2(sautiShare(r, i, r.sautiMax)));
+// Whether the questions are all worth the same (the tasfia), for the texts.
+export const sameQuestions = (r: ScoringRules) => Array.from({ length: r.questions }, (_, i) => pointsOf(r, i)).every((p) => p === pointsOf(r, 0));
 
-// One judge's total out of 100: the questions plus the presence point, always given by itself.
-// Null until sauti is given.
+// One judge's total out of 100: the questions plus the presence point (tasfia), always given by
+// itself. Null until sauti is given.
 export function sheetTotal(questions: Marks[], sauti: number | null, r: ScoringRules) {
   if (sauti === null) return null;
-  return round2(questions.reduce((sum, q) => sum + questionPoints(q, sauti, r), 0) + r.presencePoints);
+  return round2(questions.reduce((sum, q, i) => sum + questionPoints(q, i, sauti, r), 0) + r.presencePoints);
 }
 
 export interface QueueParticipant {
@@ -404,6 +449,7 @@ export interface QueueParticipant {
   status: "PENDING" | "PASSED" | "FAILED";
   finalist: boolean;
   inFinal: boolean; // fixed when the admin started the final
+  finalOrder: number | null; // place in the final's order of passage; null = the tasfia numbers
   finalScore: number | null;
   // These three are about the round on stage (the tasfia, then the final).
   sheetsSubmitted: number;
@@ -422,6 +468,39 @@ export function byPassageOrder<T extends { number: number | null; registeredAt: 
     return a.registeredAt.localeCompare(b.registeredAt);
   });
 }
+
+type InRound = { number: number | null; registeredAt: string; inFinal: boolean; finalOrder: number | null };
+
+// The order of passage of a round. The tasfia: every participant by N°. The final: only the
+// finalists, in the order the admin set for the final (Order page), else by their tasfia N°.
+export function byRoundOrder<T extends InRound>(list: readonly T[], round: Round): T[] {
+  if (round === "TASFIA") return byPassageOrder(list);
+  const finalists = byPassageOrder(list.filter((p) => p.inFinal));
+  if (!finalists.some((p) => p.finalOrder !== null)) return finalists;
+  return [...finalists].sort((a, b) => (a.finalOrder ?? Infinity) - (b.finalOrder ?? Infinity));
+}
+
+// The final's order of passage, set by the admin (every finalist once, first recites first).
+export const ORDER_FINALISTS: TypedDocumentNode<{ orderFinalists: { id: string; finalOrder: number | null }[] }, { ids: string[] }> = gql`
+  mutation OrderFinalists($ids: [ID!]!) {
+    orderFinalists(ids: $ids) {
+      id
+      finalOrder
+    }
+  }
+`;
+
+// True once a finalist drew: the final's order is then fixed.
+export const FINAL_ORDER_LOCKED: TypedDocumentNode<{ settings: { finalOrderLocked: boolean } }> = gql`
+  query FinalOrderLocked {
+    settings {
+      finalOrderLocked
+    }
+  }
+`;
+
+// Where the participant comes in this round's order (for "late"): the final's place, else N°.
+export const passagePlace = (p: InRound, round: Round) => (round === "FINAL" ? (p.finalOrder ?? p.number) : p.number);
 
 // The stage's list: who still has to recite (no envelope yet) and who already did.
 export const STAGE_QUEUE: TypedDocumentNode<{ participants: QueueParticipant[] }> = gql`
@@ -442,6 +521,7 @@ export const STAGE_QUEUE: TypedDocumentNode<{ participants: QueueParticipant[] }
       status
       finalist
       inFinal
+      finalOrder
       finalScore
       sheetsSubmitted
       envelope {

@@ -22,11 +22,13 @@ export default function RankingPage() {
   const counts = useQuery(PARTICIPANT_COUNTS);
   const me = useQuery(ME);
   // Approved participants only (the others never get a score); the ones with a final score are ranked.
-  const list = useQuery(PARTICIPANTS, { variables: { status: null, search: null, review: "APPROVED" } });
+  // Both reloaded each time the page opens (the saved copy shows meanwhile): the live updates only
+  // reload what is on screen, so a copy kept from an earlier visit may be older than the scores.
+  const list = useQuery(PARTICIPANTS, { variables: { status: null, search: null, review: "APPROVED" }, fetchPolicy: "cache-and-network" });
   // Each judge's points: admin and staff see every sheet (a judge only their own, so not here).
   const role = me.data?.me?.role;
   // A judge never asks for them (skipToken: not even prepared).
-  const sheets = useQuery(RANKING_SHEETS, !role || role === "JUDGE" ? skipToken : {});
+  const sheets = useQuery(RANKING_SHEETS, !role || role === "JUDGE" ? skipToken : { fetchPolicy: "cache-and-network" });
   const { tx } = useI18n();
 
   const settings = counts.data?.settings;

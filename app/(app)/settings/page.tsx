@@ -32,7 +32,7 @@ import { uploadAvatar } from "@/lib/account";
 import { GREETING } from "@/lib/greeting";
 import { readApiError } from "@/lib/errors";
 import { CHANGE_PASSWORD, ME, REMOVE_AVATAR, UPDATE_PROFILE, type User } from "@/lib/graphql/auth";
-import { SCORING_RULES, type ScoringRules } from "@/lib/graphql/judging";
+import { SCORING_RULES, sautiShares, type ScoringRules } from "@/lib/graphql/judging";
 import { SET_RESULTS_PUBLISHED, SETTINGS, UPDATE_SETTINGS, type Settings } from "@/lib/graphql/participants";
 import { preparePhoto } from "@/lib/register";
 import { ORG_ACCESS_KEY, REGENERATE_ACCESS_KEY, ROLE_LABELS } from "@/lib/graphql/staff";
@@ -427,8 +427,9 @@ function CompetitionSection() {
         <ErrorAlert message={readApiError(failed).message} />
       ) : (
         <Stack gap="8">
-          <ScoringOverview rules={rules.data.scoringRules} />
-          <CompetitionForm settings={data.settings} rules={rules.data.scoringRules} />
+          <ScoringOverview rules={rules.data.tasfia} />
+          <ScoringOverview rules={rules.data.final} />
+          <CompetitionForm settings={data.settings} rules={rules.data.tasfia} />
           <PublishResults settings={data.settings} />
         </Stack>
       )}
@@ -490,17 +491,17 @@ function PublishResults({ settings }: { settings: Settings }) {
 
 // The paper sheet (fixed): how one judge's 100 points are made, and the penalties.
 function ScoringOverview({ rules: r }: { rules: ScoringRules }) {
-  const raw = r.questions * r.questionPoints;
-  const share = Math.round((r.sautiMax / r.questions) * 100) / 100;
+  const raw = r.points.reduce((a, b) => a + b, 0);
+  const shares = sautiShares(r);
   const { tx } = useI18n();
   const parts = [
-    ...Array.from({ length: r.questions }, (_, i) => ({
+    ...r.points.map((points, i) => ({
       key: `q${i + 1}`,
-      text: `${tx("Q{n}", { n: i + 1 })} · ${r.questionPoints}`,
-      share: r.questionPoints,
+      text: `${tx("Q{n}", { n: i + 1 })} · ${points}`,
+      share: points,
       color: ["#23305F", "#34437F", "#4A5A9C"][i % 3],
     })),
-    { key: "presence", text: String(r.presencePoints), share: r.presencePoints, color: "#F9971D" },
+    ...(r.presencePoints > 0 ? [{ key: "presence", text: String(r.presencePoints), share: r.presencePoints, color: "#F9971D" }] : []),
   ];
   // Fath, Tanbih, Tajweed, Kusita: the order the judges mark them in.
   const penalties = MARK_TYPES.map((t) => ({ sign: t.sign, name: `${t.name} · ${tx(t.rule)}`, points: t.penalty(r) }));
@@ -509,17 +510,23 @@ function ScoringOverview({ rules: r }: { rules: ScoringRules }) {
     <Stack gap="4">
       <Box>
         <Text fontWeight="semibold" color="brand.900">
-          {tx("One judge’s sheet = 100 points")}
+          {r.round === "FINAL" ? tx("Final: one judge’s sheet = 100 points") : tx("Tasfia: one judge’s sheet = 100 points")}
         </Text>
         <Text fontSize="sm" color="fg.muted">
-          {tx("{n} questions of {points} points ({raw} in all) plus {presence} for being present. The voice (sauti, out of {sauti}) is inside the questions: {share} in each, lost with a deleted question. These rules are the same for every judge.", {
-            n: r.questions,
-            points: r.questionPoints,
-            raw,
-            presence: r.presencePoints,
-            sauti: r.sautiMax,
-            share,
-          })}
+          {r.presencePoints > 0
+            ? tx("{n} questions of {points} points ({raw} in all) plus {presence} for being present. The voice (sauti, out of {sauti}) is inside the questions: {share} in each, lost with a deleted question. These rules are the same for every judge.", {
+                n: r.questions,
+                points: r.questionPoints,
+                raw,
+                presence: r.presencePoints,
+                sauti: r.sautiMax,
+                share: shares[0]!,
+              })
+            : tx("Questions of {list} points, no point for being present. The voice (sauti, out of {sauti}) is inside the questions in proportion to their points: {shares}, lost with a deleted question. These rules are the same for every judge.", {
+                list: r.points.join(" + "),
+                sauti: r.sautiMax,
+                shares: shares.join(" / "),
+              })}
         </Text>
       </Box>
 
@@ -536,7 +543,7 @@ function ScoringOverview({ rules: r }: { rules: ScoringRules }) {
         </Flex>
         <Flex justify="space-between" mt="1.5" fontSize="xs" color="fg.muted">
           <Text>{tx("Questions: {n} points, sauti {sauti} inside", { n: raw, sauti: r.sautiMax })}</Text>
-          <Text>{tx("Presence: {n}", { n: r.presencePoints })}</Text>
+          {r.presencePoints > 0 && <Text>{tx("Presence: {n}", { n: r.presencePoints })}</Text>}
         </Flex>
       </Box>
 
@@ -566,7 +573,7 @@ function ScoringOverview({ rules: r }: { rules: ScoringRules }) {
 
 // What the admin decides: how many judges sit on the panel and the pass mark (out of 100).
 function CompetitionForm({ settings, rules }: { settings: Settings; rules: ScoringRules }) {
-  const total = rules.questions * rules.questionPoints + rules.presencePoints;
+  const total = rules.total;
   const [passMark, setPassMark] = useState(String(settings.passMark));
   const [judgeCount, setJudgeCount] = useState(settings.judgeCount);
   const [finalistCount, setFinalistCount] = useState(String(settings.finalistCount));
@@ -667,15 +674,28 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
           )}
 
           <Box mt="4" p="4" rounded="md" bg="bg.subtle" borderWidth="1px">
-            <Box position="relative" h="3" rounded="full" overflow="hidden" bg="#f87171">
-              <Box position="absolute" insetY="0" right="0" w={`${100 - pct}%`} bg="#15803d" />
-            </Box>
-            <Flex justify="space-between" mt="2" fontSize="xs" color="fg.muted">
-              <Text>0 · {tx("Failed")}</Text>
-              <Text color="gold.700" fontWeight="semibold">
-                {validMark ? tx("{n} and more = Passed", { n: mark }) : "?"}
-              </Text>
-              <Text>{total}</Text>
+            {/* Two bars side by side, each as long as its share of the total: Failed, then Passed. The green one
+                never vanishes (a pass mark of 100: only a full score passes), so its label stays. */}
+            <Flex gap="2" align="flex-start">
+              {pct > 0 && (
+                <Box flex={pct} minW="0">
+                  <Box h="3" rounded="full" bg="#dc2626" />
+                  <Text mt="2" fontSize="xs" fontWeight="semibold" color="#b91c1c" truncate>
+                    0 · {tx("Failed")}
+                  </Text>
+                </Box>
+              )}
+              {(
+                <Box flex={Math.max(100 - pct, 12)} minW="0">
+                  <Box h="3" rounded="full" bg="#16a34a" />
+                  <Flex justify="space-between" gap="2" mt="2" fontSize="xs" fontWeight="semibold" color="#15803d">
+                    <Text truncate>{validMark ? tx("{n} and more = Passed", { n: mark }) : "?"}</Text>
+                    <Text flexShrink={0} fontVariantNumeric="tabular-nums">
+                      {total}
+                    </Text>
+                  </Flex>
+                </Box>
+              )}
             </Flex>
           </Box>
         </Box>

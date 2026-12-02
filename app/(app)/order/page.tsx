@@ -2,19 +2,19 @@
 
 import { useMutation, useQuery } from "@apollo/client/react";
 import { Badge, Box, Button, Card, Flex, IconButton, Input, InputGroup, Menu, Portal, Skeleton, Stack, Text } from "@chakra-ui/react";
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, ListOrdered, Printer, Search, Eraser, Shuffle } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, ListOrdered, Lock, Printer, Search, Eraser, Shuffle } from "lucide-react";
 import NextLink from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AdminOnly } from "@/components/AdminOnly";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import { ErrorAlert } from "@/components/ErrorAlert";
+import { FinalOrderCard } from "@/components/FinalOrderCard";
 import { NumberTag } from "@/components/NumberTag";
 import { PageHeader } from "@/components/PageHeader";
 import { ParticipantPhoto } from "@/components/ParticipantPhoto";
-import { toaster } from "@/components/Toaster";
 import { readApiError } from "@/lib/errors";
 import { byPassageOrder } from "@/lib/graphql/judging";
-import { NUMBER_PARTICIPANTS, PARTICIPANTS, type ParticipantRow } from "@/lib/graphql/participants";
+import { NUMBER_PARTICIPANTS, ORDER_LOCKED, PARTICIPANTS, type ParticipantRow } from "@/lib/graphql/participants";
 import type { AppKey } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n";
 import { useFlipList } from "@/lib/useFlipList";
@@ -38,12 +38,22 @@ const ARRANGEMENTS: { id: Arrangement; label: AppKey }[] = [
 
 const VARIABLES = { status: null, search: null, review: "APPROVED" as const };
 
-// The order of passage. The admin arranges the approved participants (drag, arrows, or a
-// position typed in) and saves: the first gets N° 1, the second N° 2… Judges call participants
-// in this order. Changes stay on this screen until "Save the order".
+// The order of passage. The admin arranges the approved participants (drag, arrows, a position
+// typed in, or Arrange): the first gets N° 1, the second N° 2… Each change is saved by itself a
+// moment after the last one, so the numbers are at once on everyone's form, on the judges'
+// desks and on the stage. Participants approved later wait at the end without a number until the
+// next change, or "Give the numbers".
+// Once the first envelope is drawn the order is fixed (the server refuses any change): the page
+// only shows it, so a stray tap can never renumber anyone during the competition.
 function Order() {
   const list = useQuery(PARTICIPANTS, { variables: VARIABLES });
-  const [save, { loading: saving }] = useMutation(NUMBER_PARTICIPANTS, { refetchQueries: [{ query: PARTICIPANTS, variables: VARIABLES }] });
+  const lock = useQuery(ORDER_LOCKED, { fetchPolicy: "cache-and-network" });
+  const locked = lock.data?.settings.orderLocked ?? false;
+  const [save, { loading: saving }] = useMutation(NUMBER_PARTICIPANTS, {
+    refetchQueries: [{ query: PARTICIPANTS, variables: VARIABLES }],
+    awaitRefetchQueries: true,
+  });
+  const [savedCount, setSavedCount] = useState<number | null>(null); // "Saved: N° 1 to N° n"
   const [draft, setDraft] = useState<string[] | null>(null); // ids in the new order; null = as saved
   const [search, setSearch] = useState("");
   const [dragging, setDragging] = useState<string | null>(null);
@@ -56,14 +66,15 @@ function Order() {
   const savedOrder = useMemo(() => byPassageOrder(participants ?? []).map((p) => p.id), [participants]);
 
   // The order on screen: the draft, plus anyone approved since it started (at the end), minus anyone gone.
+  // Locked (someone drew): always the saved order, even if a move was left from before the lock arrived.
   const order = useMemo(() => {
-    if (!draft) return savedOrder;
+    if (!draft || locked) return savedOrder;
     const kept = draft.filter((id) => byId.has(id));
     const known = new Set(kept);
     return [...kept, ...savedOrder.filter((id) => !known.has(id))];
-  }, [draft, savedOrder, byId]);
+  }, [draft, savedOrder, byId, locked]);
 
-  const dirty = draft !== null && order.some((id, i) => savedOrder[i] !== id || byId.get(id)?.number !== i + 1);
+  const dirty = draft !== null && !locked && order.some((id, i) => savedOrder[i] !== id || byId.get(id)?.number !== i + 1);
   const unnumbered = (participants ?? []).filter((p) => p.number === null).length;
   const notInSequence = !dirty && (participants ?? []).some((p, _, all) => p.number !== null && p.number > all.length);
 
@@ -100,14 +111,33 @@ function Order() {
 
   async function onSave() {
     setError(null);
+    const ids = order;
+    const sent = draft;
     try {
-      await save({ variables: { ids: order } });
-      setDraft(null);
-      toaster.create({ type: "success", title: tx("Order saved: N° 1 to N° {n}", { n: order.length }) });
+      await save({ variables: { ids } });
+      // Moved again while it was saving: that newer order stays, and is saved next (the effect below).
+      setDraft((now) => (now === sent ? null : now));
+      setSavedCount(ids.length);
     } catch (err) {
-      setError(readApiError(err).message);
+      const apiError = readApiError(err);
+      // Someone drew meanwhile: the order is fixed now, the change is dropped.
+      if (apiError.code === "ORDER_LOCKED") {
+        setDraft(null);
+        void lock.refetch();
+      }
+      // Kept on screen; saved again with the button (no retry loop on a bad line).
+      setError(apiError.message);
     }
   }
+
+  // Saved by itself a moment after the last change (not while a row is being dragged), so a few
+  // quick moves are one save. After a failure it waits for the button.
+  const autoSave = useEffectEvent(() => void onSave());
+  useEffect(() => {
+    if (!dirty || dragging || saving || error || locked) return;
+    const timer = setTimeout(autoSave, 1200);
+    return () => clearTimeout(timer);
+  }, [dirty, dragging, saving, error, locked, order]);
 
   async function onClear() {
     if (!(await confirmDialog({ message: tx("Take every number away? The judges then call participants in the order they registered, until you save a new order."), destructive: true }))) return;
@@ -115,8 +145,11 @@ function Order() {
     try {
       await save({ variables: { ids: [] } });
       setDraft(null);
+      setSavedCount(null);
     } catch (err) {
-      setError(readApiError(err).message);
+      const apiError = readApiError(err);
+      if (apiError.code === "ORDER_LOCKED") void lock.refetch();
+      setError(apiError.message);
     }
   }
 
@@ -158,7 +191,7 @@ function Order() {
   }
 
   function startDrag(e: ReactPointerEvent<HTMLElement>, id: string) {
-    if (e.button !== 0 || latest.current.shown.length < 2) return;
+    if (locked || e.button !== 0 || latest.current.shown.length < 2) return;
     const el = e.currentTarget.closest<HTMLElement>("[data-flip-id]");
     if (!el) return;
     e.preventDefault();
@@ -222,6 +255,7 @@ function Order() {
                 {tx("Print / PDF")}
               </NextLink>
             </Button>
+            {!locked && (
             <Menu.Root positioning={{ placement: "bottom-end" }}>
               <Menu.Trigger asChild>
                 <Button variant="outline" colorPalette="brand" disabled={!participants?.length}>
@@ -250,27 +284,56 @@ function Order() {
                 </Menu.Positioner>
               </Portal>
             </Menu.Root>
-            {dirty && (
-              <Button variant="ghost" onClick={() => setDraft(null)} disabled={saving}>
-                {tx("Discard")}
+            )}
+            {/* Only when something is left to save by hand: a failed save, or numbers missing. */}
+            {!locked && (error ? dirty : !dirty && (unnumbered > 0 || notInSequence)) && (
+              <Button colorPalette="brand" onClick={onSave} loading={saving}>
+                {error ? tx("Save the order") : tx("Give the numbers")}
               </Button>
             )}
-            <Button colorPalette="brand" onClick={onSave} loading={saving} disabled={!dirty && unnumbered === 0 && !notInSequence}>
-              {tx("Save the order")}
-            </Button>
           </Flex>
         }
       />
 
+      {/* Once the final started: the finalists' own order, above the tasfia's (fixed by then). */}
+      <FinalOrderCard />
+
       <ErrorAlert message={error ?? (list.error ? readApiError(list.error).message : null)} />
 
-      {participants && participants.length > 0 && (dirty || unnumbered > 0 || notInSequence) && (
-        <Box mb="4" px="4" py="3" rounded="lg" bg={dirty ? "gold.50" : "orange.50"} borderWidth="1px" borderColor={dirty ? "gold.200" : "orange.200"} fontSize="sm">
-          {dirty
-            ? tx("The order has changed. Save it to give the numbers: the judges see the new order at once.")
+      {locked ? (
+        <Flex mb="4" px="4" py="3" gap="3" align="center" rounded="lg" bg="bg.subtle" borderWidth="1px" fontSize="sm" color="fg.muted">
+          <Box color="brand.700" flexShrink={0}>
+            <Lock size={18} aria-hidden />
+          </Box>
+          <Text>
+            {unnumbered > 0
+              ? tx("The competition has started: the order is fixed. {n} participants approved since then have no number; the judges call them after the others.", { n: unnumbered })
+              : tx("The competition has started: the order is fixed and can no longer change.")}
+          </Text>
+        </Flex>
+      ) : participants && participants.length > 0 && (dirty || saving || unnumbered > 0 || notInSequence || savedCount !== null) && (
+        <Box
+          mb="4"
+          px="4"
+          py="3"
+          rounded="lg"
+          fontSize="sm"
+          borderWidth="1px"
+          {...(dirty || saving
+            ? { bg: "gold.50", borderColor: "gold.200" }
+            : unnumbered > 0 || notInSequence
+              ? { bg: "orange.50", borderColor: "orange.200" }
+              : { bg: "green.50", borderColor: "green.200", color: "green.900" })}
+        >
+          {dirty || saving
+            ? error
+              ? tx("The new order is not saved yet. Check the connection, then save it.")
+              : tx("Saving the order…")
             : unnumbered > 0
-              ? tx("{n} participants have no number yet. Arrange them, then save: everyone gets a number.", { n: unnumbered })
-              : tx("The numbers have gaps. Save to number everyone again from 1, in this order.")}
+              ? tx("{n} participants have no number yet. Arrange them, or give the numbers in this order.", { n: unnumbered })
+              : notInSequence
+                ? tx("The numbers have gaps. Give the numbers to number everyone again from 1, in this order.")
+                : tx("Saved: N° 1 to N° {n}. The forms, the judges and the stage show these numbers.", { n: savedCount ?? participants.length })}
         </Box>
       )}
 
@@ -308,6 +371,7 @@ function Order() {
                 total={order.length}
                 changed={dirty && byId.get(id)!.number !== order.indexOf(id) + 1}
                 dragging={dragging === id}
+                locked={locked}
                 onMove={(to) => move(id, to)}
                 grip={{
                   onPointerDown: (e) => startDrag(e, id),
@@ -330,6 +394,7 @@ function Row({
   total,
   changed,
   dragging,
+  locked,
   onMove,
   grip,
 }: {
@@ -338,6 +403,7 @@ function Row({
   total: number;
   changed: boolean;
   dragging: boolean;
+  locked: boolean; // the competition has started: shown only
   onMove: (to: number) => void;
   grip: {
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -351,7 +417,7 @@ function Row({
   const recited = p.sheetsSubmitted > 0 || p.score !== null;
 
   function commit() {
-    if (typed !== null) {
+    if (typed !== null && !locked) {
       const n = Number(typed);
       if (Number.isInteger(n) && n >= 1) onMove(n - 1);
     }
@@ -381,6 +447,7 @@ function Row({
       rounded={dragging ? "md" : undefined}
     >
       {/* The handle: press and move to drag the row (touch too). */}
+      {!locked && (
       <Box
         color={dragging ? "brand.600" : "fg.subtle"}
         cursor={dragging ? "grabbing" : "grab"}
@@ -394,6 +461,7 @@ function Row({
       >
         <GripVertical size={18} />
       </Box>
+      )}
 
       {/* The position: the number this participant gets when the order is saved. Type to move. */}
       <Input
@@ -406,6 +474,7 @@ function Row({
         onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))}
         onBlur={commit}
         onKeyDown={onKey}
+        readOnly={locked}
         inputMode="numeric"
         w="14"
         textAlign="center"
@@ -434,6 +503,7 @@ function Row({
         </Text>
       </Box>
 
+      {!locked && (
       <Flex gap="1" flexShrink={0}>
         <IconButton aria-label={tx("Move up")} size="sm" variant="ghost" onClick={() => onMove(position - 1)} disabled={position === 0}>
           <ArrowUp size={16} />
@@ -442,6 +512,7 @@ function Row({
           <ArrowDown size={16} />
         </IconButton>
       </Flex>
+      )}
     </Flex>
   );
 }
