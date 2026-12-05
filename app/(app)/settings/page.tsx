@@ -32,7 +32,7 @@ import { uploadAvatar } from "@/lib/account";
 import { GREETING } from "@/lib/greeting";
 import { readApiError } from "@/lib/errors";
 import { CHANGE_PASSWORD, ME, REMOVE_AVATAR, UPDATE_PROFILE, type User } from "@/lib/graphql/auth";
-import { SCORING_RULES, sautiShares, type ScoringRules } from "@/lib/graphql/judging";
+import { SCORING_RULES, sautiShares, STAGE, type ScoringRules } from "@/lib/graphql/judging";
 import { SET_RESULTS_PUBLISHED, SETTINGS, UPDATE_SETTINGS, type Settings } from "@/lib/graphql/participants";
 import { preparePhoto } from "@/lib/register";
 import { ORG_ACCESS_KEY, REGENERATE_ACCESS_KEY, ROLE_LABELS } from "@/lib/graphql/staff";
@@ -582,6 +582,10 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
   const [saved, setSaved] = useState(false);
   const [update, { loading }] = useMutation(UPDATE_SETTINGS);
   const { tx } = useI18n();
+  // Once the final started, the tasfia's rules are fixed (the finalists were chosen with them): the
+  // API refuses any change, so the form only shows them.
+  const stage = useQuery(STAGE, { fetchPolicy: "cache-and-network" });
+  const locked = stage.data?.stage.round === "FINAL";
 
   const mark = Number(passMark);
   const validMark = passMark.trim() !== "" && Number.isFinite(mark) && mark >= 0 && mark <= total;
@@ -615,6 +619,25 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
       <Stack gap="6" pt="6" borderTopWidth="1px">
         <ErrorAlert message={error} />
 
+        {locked && (
+          <Flex gap="3" align="flex-start" p="4" rounded="lg" bg="gold.50" borderWidth="1px" borderColor="gold.200" color="brand.900">
+            <Box flexShrink={0} mt="0.5" color="gold.600">
+              <Lock size={18} aria-hidden />
+            </Box>
+            <Stack gap="1">
+              <Text fontWeight="semibold">{tx("The final has started: these rules are fixed")}</Text>
+              <Text fontSize="sm" color="fg.muted">
+                {tx("The finalists were chosen with this pass mark, this number of places and this panel, so they can no longer change. The judges of the final are set on the Team page.")}
+              </Text>
+              <Box>
+                <Button asChild size="sm" variant="outline" colorPalette="brand" mt="1">
+                  <NextLink href="/team">{tx("Open the Team page")}</NextLink>
+                </Button>
+              </Box>
+            </Stack>
+          </Flex>
+        )}
+
         {/* Panel size */}
         <Box>
           <Text fontWeight="semibold" color="brand.900">
@@ -625,13 +648,13 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
           </Text>
           <Flex align="center" gap="3" wrap="wrap">
             <Flex align="center" borderWidth="1px" rounded="lg" overflow="hidden">
-              <Button type="button" variant="ghost" rounded="none" onClick={() => setJudgeCount((n) => Math.max(1, n - 1))} disabled={judgeCount <= 1} aria-label={tx("One judge less")}>
+              <Button type="button" variant="ghost" rounded="none" onClick={() => setJudgeCount((n) => Math.max(1, n - 1))} disabled={locked || judgeCount <= 1} aria-label={tx("One judge less")}>
                 −
               </Button>
               <Text w="12" textAlign="center" fontSize="xl" fontWeight="bold" color="brand.900" fontVariantNumeric="tabular-nums">
                 {judgeCount}
               </Text>
-              <Button type="button" variant="ghost" rounded="none" onClick={() => setJudgeCount((n) => Math.min(20, n + 1))} disabled={judgeCount >= 20} aria-label={tx("One judge more")}>
+              <Button type="button" variant="ghost" rounded="none" onClick={() => setJudgeCount((n) => Math.min(20, n + 1))} disabled={locked || judgeCount >= 20} aria-label={tx("One judge more")}>
                 +
               </Button>
             </Flex>
@@ -656,12 +679,12 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
           </Text>
           <Flex align="center" gap="3" wrap="wrap">
             <Flex align="baseline" gap="1.5">
-              <Input type="number" min={0} max={total} step="0.5" w="24" fontSize="xl" fontWeight="bold" value={passMark} onChange={(e) => setPassMark(e.target.value)} aria-label={tx("Pass mark")} />
+              <Input type="number" min={0} max={total} step="0.5" w="24" fontSize="xl" fontWeight="bold" value={passMark} onChange={(e) => setPassMark(e.target.value)} disabled={locked} aria-label={tx("Pass mark")} />
               <Text color="fg.muted">/ {total}</Text>
             </Flex>
             <Flex gap="1.5" wrap="wrap">
               {[50, 60, 70, 80].map((v) => (
-                <Button key={v} type="button" size="sm" variant={mark === v ? "solid" : "outline"} colorPalette={mark === v ? "brand" : "gray"} onClick={() => setPassMark(String(v))}>
+                <Button key={v} type="button" size="sm" variant={mark === v ? "solid" : "outline"} colorPalette={mark === v ? "brand" : "gray"} disabled={locked} onClick={() => setPassMark(String(v))}>
                   {v}
                 </Button>
               ))}
@@ -709,10 +732,10 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
             {tx("The best of those who passed go to the final: highest score first. At the same score, by name A–Z. 0 = no final.")}
           </Text>
           <Flex align="center" gap="3" wrap="wrap">
-            <Input type="number" min={0} max={1000} step="1" w="24" fontSize="xl" fontWeight="bold" value={finalistCount} onChange={(e) => setFinalistCount(e.target.value)} aria-label={tx("Places in the final")} />
+            <Input type="number" min={0} max={1000} step="1" w="24" fontSize="xl" fontWeight="bold" value={finalistCount} onChange={(e) => setFinalistCount(e.target.value)} disabled={locked} aria-label={tx("Places in the final")} />
             <Flex gap="1.5" wrap="wrap">
               {[10, 20, 30].map((v) => (
-                <Button key={v} type="button" size="sm" variant={finalists === v ? "solid" : "outline"} colorPalette={finalists === v ? "brand" : "gray"} onClick={() => setFinalistCount(String(v))}>
+                <Button key={v} type="button" size="sm" variant={finalists === v ? "solid" : "outline"} colorPalette={finalists === v ? "brand" : "gray"} disabled={locked} onClick={() => setFinalistCount(String(v))}>
                   {v}
                 </Button>
               ))}
@@ -725,15 +748,19 @@ function CompetitionForm({ settings, rules }: { settings: Settings; rules: Scori
           )}
         </Box>
 
-        <Text fontSize="sm" color="fg.muted">
-          {tx("Saving updates every participant’s result immediately.")}
-        </Text>
-        <Flex gap="3" align="center">
-          <Button type="submit" colorPalette="brand" loading={loading} disabled={!changed || !validMark || !validFinalists}>
-            {tx("Save")}
-          </Button>
-          {saved && !changed && <Saved />}
-        </Flex>
+        {!locked && (
+          <>
+            <Text fontSize="sm" color="fg.muted">
+              {tx("Saving updates every participant’s result immediately.")}
+            </Text>
+            <Flex gap="3" align="center">
+              <Button type="submit" colorPalette="brand" loading={loading} disabled={!changed || !validMark || !validFinalists}>
+                {tx("Save")}
+              </Button>
+              {saved && !changed && <Saved />}
+            </Flex>
+          </>
+        )}
       </Stack>
     </form>
   );

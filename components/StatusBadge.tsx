@@ -12,8 +12,6 @@ export const STATUS_LABELS: Record<ParticipantStatus, AppKey> = {
   FAILED: "Failed",
 };
 
-const COLORS: Record<ParticipantStatus, string> = { PENDING: "gray", PASSED: "green", FAILED: "red" };
-
 // Passed / Failed / Not judged, and the final: shown everywhere as round icons (a check, a cross,
 // a clock, a gold trophy), the words kept as the tooltip and for screen readers.
 export function StatusBadge({

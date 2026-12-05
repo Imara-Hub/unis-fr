@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCESS_COOKIE, checkAccess, enterWithInvitation, enterWithLoginLink, grantAccess } from "@/lib/access";
+import { ACCESS_COOKIE, checkAccess, codeFrom, enterWithInvitation, enterWithLoginLink, grantAccess } from "@/lib/access";
 
 // Runs before every page (not assets, see `config`). See lib/access.ts for the idea.
 //
@@ -25,9 +25,8 @@ export async function proxy(request: NextRequest) {
   if (invite || loginLink) {
     const response = NextResponse.next();
     if ((await checkAccess(cookie)) !== "no") return response;
-    const token = invite
-      ? await enterWithInvitation(decodeURIComponent(invite[1]!))
-      : await enterWithLoginLink(decodeURIComponent(loginLink![1]!));
+    const code = codeFrom((invite ?? loginLink)![1]!);
+    const token = code === null ? null : invite ? await enterWithInvitation(code) : await enterWithLoginLink(code);
     // A dead link still opens the page: it explains itself there ("not valid anymore").
     return token ? grantAccess(request, response, token) : response;
   }

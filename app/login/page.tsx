@@ -2,7 +2,6 @@
 
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import { Alert, Button, Input, InputGroup, Link, Stack, Text } from "@chakra-ui/react";
-import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { AuthCard, FullPageSpinner } from "@/components/AuthCard";

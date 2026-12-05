@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { enterWithKey, grantAccess } from "@/lib/access";
+import { codeFrom, enterWithKey, grantAccess } from "@/lib/access";
 
 // The organisation's entry link: /enter/<key>. Opening it once on a device unlocks the team's
 // pages there (see lib/access.ts), then goes to the login page (or to the admin signup on a fresh
@@ -29,7 +29,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const { key } = await params;
 
-  const token = tooMany(ip) || key.length > 200 ? null : await enterWithKey(decodeURIComponent(key));
+  const code = codeFrom(key);
+  const token = tooMany(ip) || key.length > 200 || code === null ? null : await enterWithKey(code);
   if (!token) {
     if (wantsJson) return NextResponse.json({ ok: false }, { status: 403, headers: { "cache-control": "no-store" } });
     return NextResponse.redirect(new URL("/results", request.url));

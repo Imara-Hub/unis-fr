@@ -191,38 +191,7 @@ export function RegistrationSheet({ participant: p }: { participant: Participant
         </Grid>
       </Box>
 
-      {/* Footer: how to reach the organisers */}
-      <Grid
-        position="absolute"
-        insetX="0"
-        bottom="0"
-        h="20mm"
-        px="10mm"
-        bg={NAVY}
-        color="white"
-        templateColumns="0.9fr 1.1fr 1.35fr"
-        alignItems="center"
-        gap="4mm"
-        fontSize="9pt"
-        fontWeight="semibold"
-        lineHeight="1.35"
-      >
-        <FooterItem icon={<Phone size={16} />}>
-          +257 61 83 46 85
-          <br />
-          +257 79 04 25 29
-        </FooterItem>
-        <FooterItem icon={<Mail size={16} />}>
-          Gmail:
-          <br />
-          associationunisbu@gmail.com
-        </FooterItem>
-        <FooterItem icon={<MapPin size={16} />}>
-          7ème Avenue N° 46 Kanyosha-Gisyo
-          <br />
-          Bujumbura - Burundi
-        </FooterItem>
-      </Grid>
+      <ContactFooter variant="navy" />
     </Box>
   );
 }
@@ -325,13 +294,44 @@ const Dots = () => (
   <Box as="span" display="inline-block" w="34mm" borderBottom="2px dotted" borderColor="#14182B" transform="translateY(-1mm)" />
 );
 
-function FooterItem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+// How to reach the association, along the bottom of every printed page. "navy": a navy band
+// (the registration form); "line": a navy rule above dark text (the letterhead documents).
+export function ContactFooter({ variant }: { variant: "navy" | "line" }) {
+  const navy = variant === "navy";
   return (
-    <Flex align="center" gap="3mm">
-      <Flex w="8.5mm" h="8.5mm" rounded="full" bg="white" color={NAVY} align="center" justify="center" flexShrink={0}>
-        {icon}
-      </Flex>
-      <Box>{children}</Box>
-    </Flex>
+    <Grid
+      position="absolute"
+      insetX="0"
+      bottom="0"
+      h="20mm"
+      px="10mm"
+      bg={navy ? NAVY : undefined}
+      color={navy ? "white" : "#14182B"}
+      borderTopWidth={navy ? undefined : "1.5px"}
+      borderColor={NAVY}
+      templateColumns={navy ? "0.9fr 1.1fr 1.35fr" : "0.9fr 1.15fr 1.3fr"}
+      alignItems="center"
+      gap="4mm"
+      fontSize={navy ? "9pt" : "9.5pt"}
+      fontWeight="semibold"
+      lineHeight="1.35"
+    >
+      {[
+        { icon: <Phone size={16} />, lines: ["+257 61 83 46 85", "+257 79 04 25 29"] },
+        { icon: <Mail size={16} />, lines: ["Gmail:", "associationunisbu@gmail.com"] },
+        { icon: <MapPin size={16} />, lines: ["7ème Avenue N° 46 Kanyosha-Gisyo", "Bujumbura - Burundi"] },
+      ].map(({ icon, lines }) => (
+        <Flex key={lines[0]} align="center" gap="3mm">
+          <Flex w="8.5mm" h="8.5mm" rounded="full" bg={navy ? "white" : NAVY} color={navy ? NAVY : "white"} align="center" justify="center" flexShrink={0}>
+            {icon}
+          </Flex>
+          <Box>
+            {lines[0]}
+            <br />
+            {lines[1]}
+          </Box>
+        </Flex>
+      ))}
+    </Grid>
   );
 }

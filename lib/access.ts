@@ -67,6 +67,16 @@ export async function checkAccess(token: string | undefined): Promise<Verdict> {
 }
 
 // The cookie's value for the entry key, or null for a wrong one (or an API that cannot be reached).
+// The code in an address (an entry key, an invite, a login link), or null when it is damaged (a
+// broken "%" sequence, e.g. cut off when pasted): then it is a dead link, never a server error.
+export function codeFrom(raw: string) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 export async function enterWithKey(key: string): Promise<string | null> {
   const data = await gql<{ enterWithKey: string | null }>(`mutation Enter($key: String!) { enterWithKey(key: $key) }`, { key });
   return data?.enterWithKey ?? null;

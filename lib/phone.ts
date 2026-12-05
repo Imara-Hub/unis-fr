@@ -8,11 +8,3 @@ export function formatPhone(phone: string | null | undefined) {
 // The number to call about a participant: their own, else the guardian's or institution's.
 export const reachPhone = (p: { phone: string | null; contact: { phone: string } | null }) =>
   p.phone ?? p.contact?.phone ?? null;
-
-// Splits pasted text into numbers: one per line, or separated by commas/semicolons.
-export function splitPhones(text: string) {
-  return text
-    .split(/[\n,;]+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}

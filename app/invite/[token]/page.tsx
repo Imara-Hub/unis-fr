@@ -1,21 +1,18 @@
 "use client";
 
 import { useMutation, useQuery } from "@apollo/client/react";
-import { Button, Input, InputGroup, Stack, Text } from "@chakra-ui/react";
+import { Button, Stack, Text } from "@chakra-ui/react";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { AuthCard, FullPageSpinner } from "@/components/AuthCard";
 import { ErrorAlert } from "@/components/ErrorAlert";
-import { FormField } from "@/components/FormField";
+import { AccountFields, useAccountForm } from "@/components/AccountFields";
 import { GoogleSignIn } from "@/components/GoogleSignIn";
-import { MailIcon, MIN_PASSWORD_LENGTH, PasswordInput, PasswordStrength, UserIcon } from "@/components/PasswordInput";
+import { MIN_PASSWORD_LENGTH } from "@/components/PasswordInput";
 import { readApiError } from "@/lib/errors";
 import { GREETING } from "@/lib/greeting";
 import { useI18n } from "@/lib/i18n";
 import { ACCEPT_STAFF_INVITATION, ACCEPT_STAFF_INVITATION_WITH_GOOGLE, INVITATION_CHECK } from "@/lib/graphql/staff";
-
-type FormState = { name: string; email: string; password: string; confirm: string };
-const EMPTY: FormState = { name: "", email: "", password: "", confirm: "" };
 
 export default function InvitePage() {
   return (
@@ -35,14 +32,10 @@ function Invite() {
   const [acceptWithGoogle, { loading: googleLoading }] = useMutation(ACCEPT_STAFF_INVITATION_WITH_GOOGLE);
   const busy = loading || googleLoading;
   const [leaving, setLeaving] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const account = useAccountForm();
+  const { form } = account;
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-
-  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
-
-  const confirmMismatch = form.confirm.length >= form.password.length && form.confirm.length > 0 && form.confirm !== form.password;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -124,39 +117,7 @@ function Invite() {
         <Stack gap="5">
           <ErrorAlert message={error} />
 
-          <FormField label={t.common.fullName} error={fieldErrors.name}>
-            <InputGroup startElement={<UserIcon />}>
-              <Input autoComplete="name" size="lg" value={form.name} onChange={set("name")} autoFocus />
-            </InputGroup>
-          </FormField>
-
-          <FormField label={t.common.email} error={fieldErrors.email}>
-            <InputGroup startElement={<MailIcon />}>
-              <Input
-                type="email"
-                autoComplete="email"
-                size="lg"
-                placeholder={t.common.emailPlaceholder}
-                value={form.email}
-                onChange={set("email")}
-              />
-            </InputGroup>
-          </FormField>
-
-          <FormField
-            label={t.common.password}
-            error={fieldErrors.password}
-          >
-            <PasswordInput autoComplete="new-password" size="lg" value={form.password} onChange={set("password")} />
-            {!fieldErrors.password && <PasswordStrength value={form.password} />}
-          </FormField>
-
-          <FormField
-            label={t.common.repeatPassword}
-            error={fieldErrors.confirm ?? (confirmMismatch ? t.common.passwordsDontMatch : undefined)}
-          >
-            <PasswordInput autoComplete="new-password" size="lg" value={form.confirm} onChange={set("confirm")} />
-          </FormField>
+          <AccountFields account={account} fieldErrors={fieldErrors} />
 
           <Button type="submit" colorPalette="brand" size="lg" loading={busy}>
             {t.invite.submit}

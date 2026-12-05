@@ -1,7 +1,7 @@
 "use client";
 
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
-import { Badge, Box, Button, Card, DataList, Flex, Heading, Image, Link, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
+import { Badge, Button, Card, DataList, Flex, Heading, Image, Link, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
 import { FileText, Printer, RotateCcw, TriangleAlert } from "lucide-react";
 import NextLink from "next/link";
 import { useParams, useRouter } from "next/navigation";

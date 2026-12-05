@@ -2,7 +2,7 @@
 
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import { Badge, Box, Button, Card, chakra, Circle, CloseButton, Dialog, Flex, Heading, IconButton, Link, Portal, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
-import { ArrowLeft, BookOpen, Cake, Check, ChevronRight, CircleCheck, CircleX, Download, Trophy, CloudOff, Crown, GraduationCap, Mail, Lock, MapPin, Mic, MonitorSmartphone, Pencil, TriangleAlert, Undo2, User, UserRoundCheck } from "lucide-react";
+import { ArrowLeft, BookOpen, Cake, Check, ChevronRight, CircleCheck, Download, Trophy, CloudOff, Crown, GraduationCap, Mail, Lock, MapPin, Mic, MonitorSmartphone, Pencil, TriangleAlert, Undo2, User, UserRoundCheck } from "lucide-react";
 import NextLink from "next/link";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/ConfirmDialog";
@@ -46,7 +46,6 @@ import {
   type StageParticipant,
 } from "@/lib/graphql/judging";
 import { PARTICIPANT_COUNTS } from "@/lib/graphql/participants";
-import type { AppKey } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n";
 
 // The judge's desk, the whole competition on one screen:

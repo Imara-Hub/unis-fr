@@ -282,18 +282,6 @@ export const NUMBER_PARTICIPANTS: TypedDocumentNode<{ numberParticipants: { id: 
 `;
 
 // Admin only: one number (swaps with whoever had it), or null to take it away.
-export const SET_PARTICIPANT_NUMBER: TypedDocumentNode<
-  { setParticipantNumber: { id: string; number: number | null } },
-  { id: string; number: number | null }
-> = gql`
-  mutation SetParticipantNumber($id: ID!, $number: Int) {
-    setParticipantNumber(id: $id, number: $number) {
-      id
-      number
-    }
-  }
-`;
-
 export const DELETE_PARTICIPANT: TypedDocumentNode<{ deleteParticipant: boolean }, { id: string }> = gql`
   mutation DeleteParticipant($id: ID!) {
     deleteParticipant(id: $id)

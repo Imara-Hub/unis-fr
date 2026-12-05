@@ -3,12 +3,13 @@
 // and a copy kept; with no network (or no answer within a few seconds on a weak line) the copy is
 // shown. Their data comes from the last answers kept by the page itself (lib/offlineCopies.ts),
 // and what is typed offline waits in the sheet and registration outboxes until the network is back.
-// The app's code (/_next/static, names change on each deploy), the Mushaf pages and fonts, and the
-// pictures of the app are kept once loaded. Every other page always comes from the server, with a
+// The app's code (/_next/static, names change on each deploy) and the Mushaf pages and fonts are
+// kept once loaded. The app's own pictures (logo, banners, icons) keep their name when replaced:
+// the kept one is shown at once and a fresh copy is fetched behind it for next time. Every other page always comes from the server, with a
 // short "no connection" message when there is none. API calls (another origin) are never touched.
 // Bump VERSION when this file changes, so old caches are dropped.
 
-const VERSION = "v2";
+const VERSION = "v3";
 const PAGES = `musabaqa-pages-${VERSION}`;
 const STATIC = `musabaqa-static-${VERSION}`;
 // The only thing kept on the device: the logo shown on the "no connection" page.
@@ -20,12 +21,12 @@ const PAGE_WAIT_MS = 6000;
 const MAX_STATIC = 600;
 
 const offlinePageFor = (url) => url.pathname === "/dashboard" || url.pathname.startsWith("/register/");
-const keptFile = (url) =>
-  url.pathname.startsWith("/_next/static/") ||
-  url.pathname.startsWith("/_next/image") ||
-  url.pathname.startsWith("/mushaf/") ||
-  url.pathname.startsWith("/icons/") ||
-  /.(png|svg|ico|woff2)$/.test(url.pathname);
+// Never changed under their name: from the device once loaded.
+const fixedFile = (url) =>
+  url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/mushaf/") || /\.woff2$/.test(url.pathname);
+// May be replaced under the same name in a deploy: the kept copy, refreshed in the background.
+const refreshedFile = (url) =>
+  url.pathname.startsWith("/_next/image") || url.pathname.startsWith("/icons/") || /\.(png|jpe?g|svg|ico|webp)$/.test(url.pathname);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC).then((cache) => cache.add(OFFLINE_ICON)));
@@ -53,7 +54,8 @@ self.addEventListener("fetch", (event) => {
   }
   // Next's own page data (client-side navigation): always the server.
   if (request.headers.get("rsc") || url.searchParams.has("_rsc")) return;
-  if (keptFile(url)) event.respondWith(keptFileFor(request));
+  if (fixedFile(url)) event.respondWith(keptFileFor(request));
+  else if (refreshedFile(url)) event.respondWith(refreshedFileFor(event, request));
 });
 
 // The server's page when it answers in time (and a copy kept), else the copy, else the message.
@@ -89,6 +91,23 @@ async function keptFileFor(request) {
     trim(cache);
   }
   return res;
+}
+
+// The kept copy at once (it works offline), and a fresh one fetched behind it for next time. Nothing
+// kept yet: the server's.
+async function refreshedFileFor(event, request) {
+  const cache = await caches.open(STATIC);
+  const kept = await cache.match(request);
+  const fresh = fetch(request).then(async (res) => {
+    if (res.ok && res.type === "basic") {
+      await cache.put(request, res.clone());
+      trim(cache);
+    }
+    return res;
+  });
+  if (!kept) return fresh;
+  event.waitUntil(fresh.catch(() => undefined));
+  return kept;
 }
 
 async function trim(cache) {

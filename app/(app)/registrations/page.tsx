@@ -1,7 +1,7 @@
 "use client";
 
-import { useMutation, useQuery } from "@apollo/client/react";
-import { Badge, Box, Button, Card, Flex, Input, InputGroup, Skeleton, Stack, Text } from "@chakra-ui/react";
+import { useQuery } from "@apollo/client/react";
+import { Box, Button, Card, Flex, Input, InputGroup, Skeleton, Stack, Text } from "@chakra-ui/react";
 import { FileText, ListChecks, Search } from "lucide-react";
 import NextLink from "next/link";
 import { useMemo, useState } from "react";

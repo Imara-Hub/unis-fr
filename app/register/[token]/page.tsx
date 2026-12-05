@@ -17,6 +17,7 @@ import {
   Spinner,
   Stack,
   Text,
+  type BoxProps,
 } from "@chakra-ui/react";
 import { Camera, Check, CircleCheck, CloudOff, IdCard, RefreshCw, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
@@ -905,148 +906,6 @@ function TermsBox({
   );
 }
 
-// The passport-shaped drop zone (35:45), with the rules beside it. Click, or drop a file on it.
-function PhotoPicker({
-  preview,
-  preparing,
-  error,
-  onFile,
-}: {
-  preview: string | null;
-  preparing: boolean;
-  error?: string;
-  onFile: (file: File) => void;
-}) {
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const tr = useI18n().t.register;
-
-  return (
-    <Stack gap="2">
-      <Flex gap={{ base: "5", md: "7" }} direction={{ base: "column", sm: "row" }} align={{ base: "center", sm: "flex-start" }}>
-        <chakra.button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            const file = e.dataTransfer.files?.[0];
-            if (file) onFile(file);
-          }}
-          aria-label={preview ? tr.photoChangeAria : tr.photoUploadAria}
-          position="relative"
-          w={{ base: "44", md: "48" }}
-          aspectRatio={PASSPORT_RATIO}
-          flexShrink={0}
-          rounded="xl"
-          overflow="hidden"
-          cursor="pointer"
-          borderWidth="2px"
-          borderStyle={preview ? "solid" : "dashed"}
-          borderColor={error ? "red.400" : dragging ? "brand.500" : preview ? "gold.400" : "brand.200"}
-          bg={dragging ? "brand.50" : "#F3F4F8"}
-          transition="border-color 0.15s, background 0.15s"
-          _hover={{ borderColor: "brand.400" }}
-          _focusVisible={{ outline: "2px solid", outlineColor: "brand.500", outlineOffset: "2px" }}
-        >
-          {preview ? (
-            <>
-              <Image src={preview} alt={tr.photoAlt} w="full" h="full" objectFit="cover" />
-              <Flex
-                position="absolute"
-                insetX="0"
-                bottom="0"
-                justify="center"
-                align="center"
-                gap="1.5"
-                py="2"
-                bg="rgba(16,22,58,0.7)"
-                color="white"
-                fontSize="xs"
-                fontWeight="semibold"
-              >
-                <RefreshCw size={13} aria-hidden />
-                {tr.changePhoto}
-              </Flex>
-            </>
-          ) : (
-            <Stack align="center" justify="center" h="full" gap="2" px="3" textAlign="center" color="brand.700">
-              {/* Face guide: where the head should sit in the frame. */}
-              <Box
-                position="absolute"
-                top="14%"
-                left="50%"
-                transform="translateX(-50%)"
-                w="52%"
-                h="50%"
-                rounded="full"
-                borderWidth="1.5px"
-                borderStyle="dashed"
-                borderColor="brand.200"
-                pointerEvents="none"
-                aria-hidden
-              />
-              <Circle size="12" bg="white" color="brand.600" shadow="sm" position="relative" mt="10">
-                <Camera size={22} strokeWidth={1.75} aria-hidden />
-              </Circle>
-              <Text fontSize="sm" fontWeight="semibold" position="relative">
-                {preparing ? tr.preparing : tr.uploadPhoto}
-              </Text>
-              <Text fontSize="xs" color="fg.muted" position="relative">
-                {tr.tapToChoose}
-              </Text>
-            </Stack>
-          )}
-        </chakra.button>
-
-        <Stack gap="3" flex="1" minW="0">
-          <Text fontSize="sm" color="fg.muted">
-            {tr.photoIntro}
-          </Text>
-          <List.Root gap="1.5" variant="plain">
-            {tr.photoRules.map((rule) => (
-              <List.Item key={rule} fontSize="sm" color="fg">
-                <List.Indicator asChild color={preview ? "green.600" : "gold.500"}>
-                  {preview ? <CircleCheck size={16} /> : <Check size={16} />}
-                </List.Indicator>
-                {rule}
-              </List.Item>
-            ))}
-          </List.Root>
-          <Box>
-            <Button size="sm" variant="outline" colorPalette="brand" loading={preparing} onClick={() => fileInput.current?.click()}>
-              <Camera size={16} aria-hidden />
-              {preview ? tr.changePhoto : tr.choosePhoto}
-            </Button>
-          </Box>
-        </Stack>
-      </Flex>
-
-      {error && (
-        <Text fontSize="sm" color="fg.error" role="alert">
-          {error}
-        </Text>
-      )}
-      <input
-        ref={fileInput}
-        type="file"
-        accept="image/jpeg,image/png"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = ""; // allow choosing the same file again
-          if (file) onFile(file);
-        }}
-      />
-    </Stack>
-  );
-}
-
 // Big cards to tap instead of a dropdown: quicker on a phone, and every choice visible.
 // Arrow keys move between them, like radio buttons.
 function ChoicePicker<T extends string>({
@@ -1120,19 +979,33 @@ function ChoicePicker<T extends string>({
   );
 }
 
-// The ID card (Karangamuntu) or passport: a card-shaped drop zone, the whole document visible.
-function IdDocumentPicker({
+// A picture drop zone with its explanation beside it: click, or drop a file on it. The passport
+// photo and the ID document share it; each says its shape, icon and texts.
+function ImagePicker({
   preview,
   preparing,
   error,
-  required,
   onFile,
+  icon: Icon,
+  box,
+  fit,
+  labels,
+  guide,
+  intro,
+  rules,
 }: {
   preview: string | null;
   preparing: boolean;
   error?: string;
-  required: boolean | null; // null: no date of birth yet
   onFile: (file: File) => void;
+  icon: typeof Camera;
+  box: { w: BoxProps["w"]; maxW?: string; aspectRatio: number };
+  fit: "cover" | "contain";
+  labels: { changeAria: string; uploadAria: string; alt: string; upload: string };
+  // Drawn inside the empty zone, behind the icon (the face guide of the passport photo).
+  guide?: ReactNode;
+  intro: ReactNode;
+  rules: string[];
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -1155,11 +1028,11 @@ function IdDocumentPicker({
             const file = e.dataTransfer.files?.[0];
             if (file) onFile(file);
           }}
-          aria-label={preview ? tr.idChangeAria : tr.idUploadAria}
+          aria-label={preview ? labels.changeAria : labels.uploadAria}
           position="relative"
-          w={{ base: "full", sm: "64" }}
-          maxW="72"
-          aspectRatio={ID_CARD_RATIO}
+          w={box.w}
+          maxW={box.maxW}
+          aspectRatio={box.aspectRatio}
           flexShrink={0}
           rounded="xl"
           overflow="hidden"
@@ -1174,7 +1047,7 @@ function IdDocumentPicker({
         >
           {preview ? (
             <>
-              <Image src={preview} alt={tr.idAlt} w="full" h="full" objectFit="contain" bg="#F3F4F8" />
+              <Image src={preview} alt={labels.alt} w="full" h="full" objectFit={fit} bg="#F3F4F8" />
               <Flex
                 position="absolute"
                 insetX="0"
@@ -1194,13 +1067,14 @@ function IdDocumentPicker({
             </>
           ) : (
             <Stack align="center" justify="center" h="full" gap="2" px="3" textAlign="center" color="brand.700">
-              <Circle size="12" bg="white" color="brand.600" shadow="sm">
-                <IdCard size={22} strokeWidth={1.75} aria-hidden />
+              {guide}
+              <Circle size="12" bg="white" color="brand.600" shadow="sm" position="relative" mt={guide ? "10" : undefined}>
+                <Icon size={22} strokeWidth={1.75} aria-hidden />
               </Circle>
-              <Text fontSize="sm" fontWeight="semibold">
-                {preparing ? tr.preparing : tr.uploadId}
+              <Text fontSize="sm" fontWeight="semibold" position="relative">
+                {preparing ? tr.preparing : labels.upload}
               </Text>
-              <Text fontSize="xs" color="fg.muted">
+              <Text fontSize="xs" color="fg.muted" position="relative">
                 {tr.tapToChoose}
               </Text>
             </Stack>
@@ -1208,26 +1082,9 @@ function IdDocumentPicker({
         </chakra.button>
 
         <Stack gap="3" flex="1" minW="0">
-          <Text fontSize="sm" color="fg.muted">
-            {tr.idIntro}
-          </Text>
-          <Text
-            fontSize="sm"
-            fontWeight="medium"
-            px="3"
-            py="2"
-            rounded="lg"
-            bg={required === false ? "green.50" : "gold.50"}
-            color={required === false ? "green.800" : "brand.900"}
-          >
-            {required === null
-              ? tr.idRequiredFrom(ID_DOCUMENT_AGE)
-              : required
-                ? tr.idRequiredAdult(ID_DOCUMENT_AGE)
-                : tr.idOptionalMinor(ID_DOCUMENT_AGE)}
-          </Text>
+          {intro}
           <List.Root gap="1.5" variant="plain">
-            {tr.idRules.map((rule) => (
+            {rules.map((rule) => (
               <List.Item key={rule} fontSize="sm" color="fg">
                 <List.Indicator asChild color={preview ? "green.600" : "gold.500"}>
                   {preview ? <CircleCheck size={16} /> : <Check size={16} />}
@@ -1238,7 +1095,7 @@ function IdDocumentPicker({
           </List.Root>
           <Box>
             <Button size="sm" variant="outline" colorPalette="brand" loading={preparing} onClick={() => fileInput.current?.click()}>
-              <IdCard size={16} aria-hidden />
+              <Icon size={16} aria-hidden />
               {preview ? tr.changePhoto : tr.choosePhoto}
             </Button>
           </Box>
@@ -1262,6 +1119,87 @@ function IdDocumentPicker({
         }}
       />
     </Stack>
+  );
+}
+
+interface PickerProps {
+  preview: string | null;
+  preparing: boolean;
+  error?: string;
+  onFile: (file: File) => void;
+}
+
+// The passport-shaped drop zone (35:45), with a guide for where the face sits.
+function PhotoPicker(props: PickerProps) {
+  const tr = useI18n().t.register;
+  return (
+    <ImagePicker
+      {...props}
+      icon={Camera}
+      box={{ w: { base: "44", md: "48" }, aspectRatio: PASSPORT_RATIO }}
+      fit="cover"
+      labels={{ changeAria: tr.photoChangeAria, uploadAria: tr.photoUploadAria, alt: tr.photoAlt, upload: tr.uploadPhoto }}
+      guide={
+        <Box
+          position="absolute"
+          top="14%"
+          left="50%"
+          transform="translateX(-50%)"
+          w="52%"
+          h="50%"
+          rounded="full"
+          borderWidth="1.5px"
+          borderStyle="dashed"
+          borderColor="brand.200"
+          pointerEvents="none"
+          aria-hidden
+        />
+      }
+      intro={
+        <Text fontSize="sm" color="fg.muted">
+          {tr.photoIntro}
+        </Text>
+      }
+      rules={tr.photoRules}
+    />
+  );
+}
+
+// The ID card (Karangamuntu) or passport: a card-shaped drop zone, the whole document visible,
+// with whether this participant must give it (from 18) or not.
+function IdDocumentPicker({ required, ...props }: PickerProps & { required: boolean | null /* null: no date of birth yet */ }) {
+  const tr = useI18n().t.register;
+  return (
+    <ImagePicker
+      {...props}
+      icon={IdCard}
+      box={{ w: { base: "full", sm: "64" }, maxW: "72", aspectRatio: ID_CARD_RATIO }}
+      fit="contain"
+      labels={{ changeAria: tr.idChangeAria, uploadAria: tr.idUploadAria, alt: tr.idAlt, upload: tr.uploadId }}
+      intro={
+        <>
+          <Text fontSize="sm" color="fg.muted">
+            {tr.idIntro}
+          </Text>
+          <Text
+            fontSize="sm"
+            fontWeight="medium"
+            px="3"
+            py="2"
+            rounded="lg"
+            bg={required === false ? "green.50" : "gold.50"}
+            color={required === false ? "green.800" : "brand.900"}
+          >
+            {required === null
+              ? tr.idRequiredFrom(ID_DOCUMENT_AGE)
+              : required
+                ? tr.idRequiredAdult(ID_DOCUMENT_AGE)
+                : tr.idOptionalMinor(ID_DOCUMENT_AGE)}
+          </Text>
+        </>
+      }
+      rules={tr.idRules}
+    />
   );
 }
 

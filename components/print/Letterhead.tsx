@@ -1,15 +1,15 @@
 "use client";
 
 import { useQuery } from "@apollo/client/react";
-import { Box, Button, Flex, Grid, Text } from "@chakra-ui/react";
-import { ArrowLeft, Mail, MapPin, Phone, Printer } from "lucide-react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import { ArrowLeft, Printer } from "lucide-react";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { FullPageSpinner } from "@/components/AuthCard";
 import { useBannerReady, YearBanner } from "@/components/brand/YearBanner";
 import { ErrorAlert } from "@/components/ErrorAlert";
-import { PrintStyles } from "@/components/RegistrationSheet";
+import { ContactFooter, PrintStyles } from "@/components/RegistrationSheet";
 import { readApiError } from "@/lib/errors";
 import { ME } from "@/lib/graphql/auth";
 import { useI18n } from "@/lib/i18n";
@@ -81,39 +81,7 @@ export function LetterheadPage({ number, total, children }: { number: number; to
         </Text>
       )}
 
-      {/* Footer: how to reach the association */}
-      <Grid
-        position="absolute"
-        insetX="0"
-        bottom="0"
-        h="20mm"
-        px="10mm"
-        borderTopWidth="1.5px"
-        borderColor={NAVY}
-        color={INK}
-        templateColumns="0.9fr 1.15fr 1.3fr"
-        alignItems="center"
-        gap="4mm"
-        fontSize="9.5pt"
-        fontWeight="semibold"
-        lineHeight="1.35"
-      >
-        <FooterItem icon={<Phone size={16} />}>
-          +257 61 83 46 85
-          <br />
-          +257 79 04 25 29
-        </FooterItem>
-        <FooterItem icon={<Mail size={16} />}>
-          Gmail:
-          <br />
-          associationunisbu@gmail.com
-        </FooterItem>
-        <FooterItem icon={<MapPin size={16} />}>
-          7ème Avenue N° 46 Kanyosha-Gisyo
-          <br />
-          Bujumbura - Burundi
-        </FooterItem>
-      </Grid>
+      <ContactFooter variant="line" />
     </Box>
   );
 }
@@ -194,17 +162,6 @@ export function Editable({ value, onChange }: { value: string; onChange?: (v: st
     >
       {value}
     </Box>
-  );
-}
-
-function FooterItem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <Flex align="center" gap="3mm">
-      <Flex w="8.5mm" h="8.5mm" rounded="full" bg={NAVY} color="white" align="center" justify="center" flexShrink={0}>
-        {icon}
-      </Flex>
-      <Box>{children}</Box>
-    </Flex>
   );
 }
 

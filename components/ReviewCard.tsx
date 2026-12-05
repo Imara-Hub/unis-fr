@@ -1,14 +1,12 @@
 "use client";
 
-import { useMutation, useQuery } from "@apollo/client/react";
-import { Button, Card, Field, Flex, Heading, Stack, Text, Textarea } from "@chakra-ui/react";
-import { useState } from "react";
+import { useQuery } from "@apollo/client/react";
+import { Button, Card, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { ErrorAlert } from "@/components/ErrorAlert";
+import { RejectReasonField, useReviewDecision } from "@/components/ReviewDecision";
 import { ReviewBadge } from "@/components/StatusBadge";
-import { toaster } from "@/components/Toaster";
 import { formatDateTime } from "@/lib/dates";
-import { readApiError } from "@/lib/errors";
-import { APPROVE_PARTICIPANT, REJECT_PARTICIPANT, type ParticipantDetail } from "@/lib/graphql/participants";
+import { type ParticipantDetail } from "@/lib/graphql/participants";
 import { REGISTRATION_TERMS } from "@/lib/graphql/registration";
 import { useI18n } from "@/lib/i18n";
 
@@ -16,47 +14,11 @@ import { useI18n } from "@/lib/i18n";
 // On the participant page and under the printable registration form.
 export function ReviewCard({ participant: p }: { participant: ParticipantDetail }) {
   const terms = useQuery(REGISTRATION_TERMS);
-  const [approve, approving] = useMutation(APPROVE_PARTICIPANT);
-  const [reject, rejecting] = useMutation(REJECT_PARTICIPANT);
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [reasonError, setReasonError] = useState<string | undefined>();
   const { tx } = useI18n();
 
   const current = terms.data?.registrationTerms;
-  // Marked or scored: in the competition, so rejecting is no longer possible. (Being on stage or
-  // having drawn locks it too; the server says so with REVIEW_LOCKED.)
-  const locked = p.sheetsSubmitted > 0 || p.status !== "PENDING";
-
-  async function onApprove() {
-    setError(null);
-    try {
-      await approve({ variables: { id: p.id } });
-      toaster.create({ type: "success", title: tx("Registration approved"), description: p.fullName });
-    } catch (err) {
-      setError(readApiError(err).message);
-    }
-  }
-
-  async function onReject() {
-    setError(null);
-    setReasonError(undefined);
-    if (reason.trim().length < 3) {
-      setReasonError(tx("Say why, so you can tell the person (at least 3 characters)"));
-      return;
-    }
-    try {
-      await reject({ variables: { id: p.id, reason: reason.trim() } });
-      toaster.create({ type: "success", title: tx("Registration rejected"), description: p.fullName });
-      setRejectOpen(false);
-      setReason("");
-    } catch (err) {
-      const apiError = readApiError(err);
-      setError(apiError.message);
-      setReasonError(apiError.fields.reason);
-    }
-  }
+  const d = useReviewDecision(p);
+  const { error, locked } = d;
 
   const termsLine =
     p.termsVersion === null
@@ -111,29 +73,14 @@ export function ReviewCard({ participant: p }: { participant: ParticipantDetail 
 
         <ErrorAlert message={error} />
 
-        {rejectOpen ? (
+        {d.rejectOpen ? (
           <Stack gap="3">
-            <Field.Root invalid={Boolean(reasonError)}>
-              <Field.Label>{tx("Why is this registration rejected?")}</Field.Label>
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={tx("e.g. Older than 29 according to the ID document")}
-                maxLength={500}
-                rows={3}
-                autoFocus
-              />
-              <Field.HelperText>{tx("Once you publish the decisions, anyone who searches this name on the public check page reads this reason: write it for the person.")}</Field.HelperText>
-              <Field.ErrorText>{reasonError}</Field.ErrorText>
-            </Field.Root>
-            <Text fontSize="xs" color="fg.muted">
-              {tx("This person stays registered and cannot register again. If the name or date of birth is wrong, delete the registration instead, so they can register again.")}
-            </Text>
+            <RejectReasonField decision={d} />
             <Flex gap="2" wrap="wrap">
-              <Button colorPalette="red" onClick={onReject} loading={rejecting.loading}>
+              <Button colorPalette="red" onClick={d.reject} loading={d.rejecting}>
                 {tx("Reject registration")}
               </Button>
-              <Button variant="ghost" onClick={() => setRejectOpen(false)}>
+              <Button variant="ghost" onClick={() => d.setRejectOpen(false)}>
                 {tx("Cancel")}
               </Button>
             </Flex>
@@ -141,12 +88,12 @@ export function ReviewCard({ participant: p }: { participant: ParticipantDetail 
         ) : (
           <Flex gap="2" wrap="wrap" align="center">
             {p.review !== "APPROVED" && (
-              <Button colorPalette="green" onClick={onApprove} loading={approving.loading}>
+              <Button colorPalette="green" onClick={d.approve} loading={d.approving}>
                 {p.review === "REJECTED" ? tx("Approve instead") : tx("Approve")}
               </Button>
             )}
             {p.review !== "REJECTED" && !locked && (
-              <Button variant="outline" colorPalette="red" onClick={() => setRejectOpen(true)}>
+              <Button variant="outline" colorPalette="red" onClick={() => d.setRejectOpen(true)}>
                 {tx("Reject")}
               </Button>
             )}
