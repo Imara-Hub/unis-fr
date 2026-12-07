@@ -19,7 +19,7 @@ import {
   Text,
   type BoxProps,
 } from "@chakra-ui/react";
-import { Camera, Check, CircleCheck, CloudOff, IdCard, RefreshCw, UserPlus } from "lucide-react";
+import { Camera, Check, CircleCheck, CloudOff, IdCard, MapPin, RefreshCw, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthCard, FullPageSpinner } from "@/components/AuthCard";
@@ -28,6 +28,7 @@ import { ErrorAlert } from "@/components/ErrorAlert";
 import { CompetitionBand } from "@/components/brand/CompetitionTitle";
 import { FormField } from "@/components/FormField";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { PlacePicker, type Place, type PlaceLabels } from "@/components/PlacePicker";
 import { API_ORIGIN } from "@/lib/api";
 import { ageOf } from "@/lib/dates";
 import { readApiError } from "@/lib/errors";
@@ -47,7 +48,6 @@ import {
   PASSPORT_RATIO,
   PhotoTooSmallError,
   preparePhoto,
-  PROVINCES,
   registerParticipant,
   type RegistrationInput,
 } from "@/lib/register";
@@ -65,6 +65,13 @@ import {
 // One "full name" box: split into first name and last name when sent (see splitName).
 type FormState = Omit<RegistrationInput, "firstName" | "middleName" | "lastName" | "gender" | "registeredBy" | "contact"> & {
   fullName: string;
+  zone: string;
+  quartier: string;
+  // Where the halaqa is, picked from the same lists.
+  institutionProvince: string;
+  institutionCommune: string;
+  institutionZone: string;
+  institutionQuartier: string;
   gender: Gender | "";
   registeredBy: RegisteredBy | "";
   contactName: string;
@@ -84,8 +91,13 @@ const EMPTY: FormState = {
   gender: "",
   province: "",
   commune: "",
+  zone: "",
+  quartier: "",
   institution: "",
-  institutionLocation: "",
+  institutionProvince: "",
+  institutionCommune: "",
+  institutionZone: "",
+  institutionQuartier: "",
   registeredBy: "",
   contactName: "",
   contactPhone: "",
@@ -94,9 +106,23 @@ const EMPTY: FormState = {
   contactInstitutionName: "",
 };
 
+const HALAQA_PLACE = ["institutionProvince", "institutionCommune", "institutionZone", "institutionQuartier"] as const;
+
+// The halaqa's place, in the shape of the place picker, and back.
+const halaqaPlace = (f: FormState): Place => ({
+  province: f.institutionProvince,
+  commune: f.institutionCommune,
+  zone: f.institutionZone,
+  quartier: f.institutionQuartier,
+});
+const asHalaqaPlace = (p: Partial<Place>): Partial<FormState> =>
+  Object.fromEntries(
+    Object.entries(p).map(([k, v]) => [`institution${k[0]!.toUpperCase()}${k.slice(1)}`, v]),
+  ) as Partial<FormState>;
+
 // What must be filled in depends on who fills in the form.
 function requiredFields(f: FormState): (keyof FormState)[] {
-  const always: (keyof FormState)[] = ["registeredBy", "fullName", "dateOfBirth", "gender", "province", "commune", "institution", "institutionLocation"];
+  const always: (keyof FormState)[] = ["registeredBy", "fullName", "dateOfBirth", "gender", "province", "commune", "zone", "quartier", "institution", ...HALAQA_PLACE];
   if (f.registeredBy === "SELF") return [...always, "phone"];
   if (f.registeredBy === "GUARDIAN") return [...always, "contactName", "contactPhone", "contactRelation"];
   if (f.registeredBy === "INSTITUTION") {
@@ -152,8 +178,21 @@ const CONTACT_FIELDS: Record<string, keyof FormState> = {
 // details (and the address and halaqa, usually the same), so only the new participant is typed.
 function keptForNext(f: FormState): Partial<FormState> {
   if (f.registeredBy === "SELF" || !f.registeredBy) return {};
-  const { registeredBy, contactName, contactPhone, contactRelation, contactInstitutionType, contactInstitutionName, province, commune, institution, institutionLocation } = f;
-  return { registeredBy, contactName, contactPhone, contactRelation, contactInstitutionType, contactInstitutionName, province, commune, institution, institutionLocation };
+  const { registeredBy, contactName, contactPhone, contactRelation, contactInstitutionType, contactInstitutionName, province, commune, zone, quartier, institution } = f;
+  return {
+    registeredBy,
+    contactName,
+    contactPhone,
+    contactRelation,
+    contactInstitutionType,
+    contactInstitutionName,
+    province,
+    commune,
+    zone,
+    quartier,
+    institution,
+    ...asHalaqaPlace(halaqaPlace(f)),
+  };
 }
 
 // Error codes that belong to one field, so the message shows under that field.
@@ -534,6 +573,16 @@ function RegistrationForm({
     }));
   };
   const by = form.registeredBy;
+  // The same lists for the participant's address and the halaqa's place.
+  const placeLabels: PlaceLabels = {
+    province: tr.province,
+    commune: tr.commune,
+    zone: tr.zone,
+    quartier: tr.quartier,
+    choose: tr.choosePlace,
+    loading: tr.placesLoading,
+    first: { province: tr.chooseProvinceFirst, commune: tr.chooseCommuneFirst, zone: tr.chooseZoneFirst },
+  };
 
   async function onPhotoChosen(file: File) {
     setFieldErrors(({ photo: _, ...rest }) => rest);
@@ -786,37 +835,68 @@ function RegistrationForm({
           </FormField>
         </Section>
 
-        <Section number={3} title={by && by !== "SELF" ? tr.sectionAddressParticipant : tr.sectionAddress}>
-          <SimpleGrid columns={{ base: 1, sm: 2 }} gap="4">
-            <FormField label={tr.province} error={fieldErrors.province} helper={tr.provinceHelp}>
-              <Input list="provinces" autoComplete="address-level1" value={form.province} onChange={set("province")} />
-              {/* Suggestions while typing; any province can still be typed. */}
-              <datalist id="provinces">
-                {PROVINCES.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            </FormField>
-            <FormField label={tr.commune} error={fieldErrors.commune}>
-              <Input autoComplete="address-level2" value={form.commune} onChange={set("commune")} />
-            </FormField>
-          </SimpleGrid>
-          <SimpleGrid columns={{ base: 1, sm: 2 }} gap="4">
-            <FormField label={tr.halaqa} error={fieldErrors.institution} helper={tr.halaqaHelp}>
-              <Input value={form.institution} onChange={set("institution")} />
-            </FormField>
-            <FormField label={tr.halaqaLocation} error={fieldErrors.institutionLocation} helper={tr.halaqaLocationHelp}>
-              <Input value={form.institutionLocation} onChange={set("institutionLocation")} />
-            </FormField>
-          </SimpleGrid>
+        <Section number={3} title={tr.sectionAddressParticipant}>
+          <PlacePicker
+            value={form}
+            onChange={(change) => {
+              setForm((f) => ({ ...f, ...change }));
+              setFieldErrors(({ province: _p, commune: _c, zone: _z, quartier: _q, ...rest }) => rest);
+            }}
+            errors={fieldErrors}
+            labels={placeLabels}
+          />
         </Section>
 
-        {/* 4 and 5. The two pictures together, at the end: the passport photo, then the ID document. */}
-        <Section number={4} title={tr.sectionPhoto}>
+        {/* The halaqa: its name typed (any name), its place picked from the same lists. */}
+        <Section number={4} title={tr.halaqa}>
+          <FormField label={tr.halaqaName} error={fieldErrors.institution} helper={tr.halaqaHelp}>
+            <Input value={form.institution} onChange={set("institution")} />
+          </FormField>
+          <Flex align="baseline" justify="space-between" gap="3" wrap="wrap">
+            <Box>
+              <Text fontWeight="semibold" color="brand.900">
+                {tr.halaqaLocation}
+              </Text>
+              <Text fontSize="sm" color="fg.muted">
+                {tr.halaqaLocationHelp}
+              </Text>
+            </Box>
+            {form.quartier && (
+              <Button
+                size="xs"
+                variant="ghost"
+                colorPalette="brand"
+                onClick={() => {
+                  setForm((f) => ({ ...f, ...asHalaqaPlace({ province: f.province, commune: f.commune, zone: f.zone, quartier: f.quartier }) }));
+                  setFieldErrors(({ institutionProvince: _p, institutionCommune: _c, institutionZone: _z, institutionQuartier: _q, ...rest }) => rest);
+                }}
+              >
+                <MapPin /> {tr.sameAddress}
+              </Button>
+            )}
+          </Flex>
+          <PlacePicker
+            value={halaqaPlace(form)}
+            onChange={(change) => {
+              setForm((f) => ({ ...f, ...asHalaqaPlace(change) }));
+              setFieldErrors(({ institutionProvince: _p, institutionCommune: _c, institutionZone: _z, institutionQuartier: _q, ...rest }) => rest);
+            }}
+            errors={{
+              province: fieldErrors.institutionProvince,
+              commune: fieldErrors.institutionCommune,
+              zone: fieldErrors.institutionZone,
+              quartier: fieldErrors.institutionQuartier,
+            }}
+            labels={placeLabels}
+          />
+        </Section>
+
+        {/* 5 and 6. The two pictures together, at the end: the passport photo, then the ID document. */}
+        <Section number={5} title={tr.sectionPhoto}>
           <PhotoPicker preview={preview} preparing={preparing} error={fieldErrors.photo} onFile={onPhotoChosen} />
         </Section>
 
-        <Section number={5} title={tr.sectionId}>
+        <Section number={6} title={tr.sectionId}>
           <IdDocumentPicker
             preview={idPreview}
             preparing={preparingId}
@@ -826,7 +906,7 @@ function RegistrationForm({
           />
         </Section>
 
-        <Section number={6} title={tr.sectionTerms}>
+        <Section number={7} title={tr.sectionTerms}>
           <TermsBox
             text={terms.text}
             accepted={accepted}
@@ -947,8 +1027,13 @@ function ChoicePicker<T extends string>({
             display="flex"
             alignItems="center"
             gap="3"
-            h="12"
+            // Long names (Kirundi "Sekuru canke nyogokuru") wrap onto a second line: the box grows,
+            // the text stays left-aligned next to the dot.
+            minH="12"
+            py="2"
             px="4"
+            textAlign="start"
+            lineHeight="short"
             rounded="lg"
             borderWidth={selected ? "2px" : "1px"}
             borderColor={selected ? "brand.600" : invalid ? "red.400" : "#E6E8F0"}
@@ -971,7 +1056,9 @@ function ChoicePicker<T extends string>({
               bg="white"
               transition="border-width 0.15s"
             />
-            {o.label}
+            <chakra.span flex="1" minW="0">
+              {o.label}
+            </chakra.span>
           </chakra.button>
         );
       })}

@@ -2,11 +2,12 @@
 
 import { Box, Flex, Menu, Portal, Text } from "@chakra-ui/react";
 import { Check, ChevronDown, Languages } from "lucide-react";
+import { DropdownCard, dropdownItemStyle, ItemBadge } from "@/components/Dropdown";
 import { LANGUAGES, useI18n, type Lang } from "@/lib/i18n";
 
 // The language picker, in the dashboard's top bar and on the public pages.
-// A small pill (icon + "FR") opens a card listing each language named in its own language,
-// so people find theirs whatever is shown now.
+// A small pill (icon + "FR") opens the app's dropdown card listing each language named in its own
+// language, so people find theirs whatever is shown now.
 export function LanguageSwitcher() {
   const { lang, setLang, t } = useI18n();
   return (
@@ -50,69 +51,22 @@ export function LanguageSwitcher() {
       </Menu.Trigger>
       <Portal>
         <Menu.Positioner>
-          <Menu.Content minW="56" p="0" overflow="hidden" rounded="xl" boxShadow="lg">
-            <Flex
-              align="center"
-              gap="2"
-              px="4"
-              py="2.5"
-              bg="bg.subtle"
-              borderTopWidth="2px"
-              borderTopColor="gold.400"
-              borderBottomWidth="1px"
-              color="fg.muted"
-            >
-              <Languages size={14} aria-hidden />
-              <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="0.12em">
-                {t.language}
-              </Text>
-            </Flex>
-            <Box p="1.5">
-              {LANGUAGES.map((l) => {
-                const current = l.code === lang;
-                return (
-                  <Menu.Item
-                    key={l.code}
-                    value={l.code}
-                    lang={l.code}
-                    aria-current={current ? "true" : undefined}
-                    gap="3"
-                    px="2.5"
-                    py="2"
-                    rounded="lg"
-                    cursor="pointer"
-                    bg={current ? "brand.50" : undefined}
-                    _highlighted={{ bg: current ? "brand.100" : "bg.muted" }}
-                  >
-                    {/* The language code as a small round badge; navy and gold for the chosen one. */}
-                    <Flex
-                      align="center"
-                      justify="center"
-                      boxSize="8"
-                      flexShrink={0}
-                      rounded="full"
-                      fontSize="2xs"
-                      fontWeight="bold"
-                      letterSpacing="0.08em"
-                      textTransform="uppercase"
-                      bg={current ? "brand.900" : "white"}
-                      color={current ? "gold.300" : "brand.700"}
-                      borderWidth="1px"
-                      borderColor={current ? "brand.900" : "blackAlpha.200"}
-                    >
-                      {l.code}
-                    </Flex>
-                    <Text flex="1" fontWeight={current ? "semibold" : "medium"} color="brand.900">
-                      {l.name}
-                    </Text>
-                    <Box as="span" display="inline-flex" color="brand.600" visibility={current ? "visible" : "hidden"} aria-hidden>
-                      <Check size={16} strokeWidth={2.5} />
-                    </Box>
-                  </Menu.Item>
-                );
-              })}
-            </Box>
-          </Menu.Content>
+          <DropdownCard title={t.language} icon={<Languages />}>
+            {LANGUAGES.map((l) => {
+              const current = l.code === lang;
+              return (
+                <Menu.Item key={l.code} value={l.code} lang={l.code} aria-current={current ? "true" : undefined} {...dropdownItemStyle(current)}>
+                  <ItemBadge current={current}>{l.code}</ItemBadge>
+                  <Text flex="1" fontWeight={current ? "semibold" : "medium"} color="brand.900">
+                    {l.name}
+                  </Text>
+                  <Box as="span" display="inline-flex" color="brand.600" visibility={current ? "visible" : "hidden"} aria-hidden>
+                    <Check size={16} strokeWidth={2.5} />
+                  </Box>
+                </Menu.Item>
+              );
+            })}
+          </DropdownCard>
         </Menu.Positioner>
       </Portal>
     </Menu.Root>

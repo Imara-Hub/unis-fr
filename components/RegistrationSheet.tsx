@@ -141,7 +141,7 @@ export function RegistrationSheet({ participant: p }: { participant: Participant
               </Flex>
             </Row>
           )}
-          <Line filled={filled} label={tx("Where they live")} value={p ? `${p.commune}, ${p.province}` : null} />
+          <Line filled={filled} label={tx("Where they live")} value={p ? [p.quartier, p.zone, p.commune, p.province].filter(Boolean).join(", ") : null} />
           <Line filled={filled} label={tx("Phone number")} value={p?.phone ? formatPhone(p.phone) : null} />
         </Rows>
 

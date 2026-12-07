@@ -226,27 +226,16 @@ function CompetitionDone({
 
   return (
     <Stack gap={{ base: "5", md: "6" }}>
-      <Box position="relative" overflow="hidden" rounded="2xl" bg={NAVY_GRADIENT} color="white" px={{ base: "5", md: "7" }} py={{ base: "5", md: "6" }}>
-        <Box position="absolute" insetY="0" right="0" w={{ base: "full", md: "50%" }} aria-hidden>
-          <StarLattice color="#F9971D" opacity={0.18} />
-        </Box>
-        <Flex position="relative" align="center" gap="4" wrap="wrap">
-          <Circle size="14" flexShrink={0} bg="linear-gradient(160deg, #FDD199 0%, #F9971D 100%)" color="brand.900" boxShadow="0 0 36px rgba(251,183,94,0.4)">
-            <Trophy size={26} aria-hidden />
-          </Circle>
-          <Box flex="1" minW="0">
-            <Heading fontFamily="display" fontSize={{ base: "2xl", md: "3xl" }} lineHeight="1.15">
-              {tx("The competition is finished")}
-            </Heading>
-            <Text color="whiteAlpha.800" fontSize="sm" mt="1">
-              {tx("Every participant has recited and every judge has submitted. Here are the final results.")}
-            </Text>
-          </Box>
+      <FinishedBanner
+        title={tx("The competition is finished")}
+        text={tx("Every participant has recited and every judge has submitted. Here are the final results.")}
+        action={
           <ExportResultsButton file="ranking" colorPalette="gold" color="brand.900" disabled={rows.length === 0}>
             <Download size={16} aria-hidden />
             {tx("Ranking PDF")}
           </ExportResultsButton>
-        </Flex>
+        }
+      >
         <Flex position="relative" gap={{ base: "5", md: "8" }} mt="5" wrap="wrap">
           {[
             { label: tx("Judged"), value: rows.length },
@@ -265,7 +254,7 @@ function CompetitionDone({
             </Box>
           ))}
         </Flex>
-      </Box>
+      </FinishedBanner>
 
       <ResultSections rows={rows} maxScore={maxScore} finalistCount={settings?.finalistCount ?? 0} />
     </Stack>
@@ -277,24 +266,10 @@ function FinalDone({ participants, maxScore }: { participants: QueueParticipant[
   const { tx } = useI18n();
   return (
     <Stack gap={{ base: "5", md: "6" }}>
-      <Box position="relative" overflow="hidden" rounded="2xl" bg={NAVY_GRADIENT} color="white" px={{ base: "5", md: "7" }} py={{ base: "5", md: "6" }}>
-        <Box position="absolute" insetY="0" right="0" w={{ base: "full", md: "50%" }} aria-hidden>
-          <StarLattice color="#F9971D" opacity={0.18} />
-        </Box>
-        <Flex position="relative" align="center" gap="4" wrap="wrap">
-          <Circle size="14" flexShrink={0} bg="linear-gradient(160deg, #FDD199 0%, #F9971D 100%)" color="brand.900" boxShadow="0 0 36px rgba(251,183,94,0.4)">
-            <Trophy size={26} aria-hidden />
-          </Circle>
-          <Box flex="1" minW="0">
-            <Heading fontFamily="display" fontSize={{ base: "2xl", md: "3xl" }} lineHeight="1.15">
-              {tx("The final is finished")}
-            </Heading>
-            <Text color="whiteAlpha.800" fontSize="sm" mt="1">
-              {tx("Every finalist has recited and every judge's sheet is in. Here is the final ranking.")}
-            </Text>
-          </Box>
-        </Flex>
-      </Box>
+      <FinishedBanner
+        title={tx("The final is finished")}
+        text={tx("Every finalist has recited and every judge's sheet is in. Here is the final ranking.")}
+      />
       <FinalResults participants={participants} maxScore={maxScore} />
     </Stack>
   );
@@ -2365,4 +2340,31 @@ function whatHappened(d: MarkDifference, name: string, tx: ReturnType<typeof use
       if (n === 2) return tx("{name} hesitated twice.", v);
       return tx("{name} hesitated {n} times.", v);
   }
+}
+
+// The navy banner with a trophy over the results once a round is over: a title, a line, an
+// optional button on the right and, below, optional figures.
+function FinishedBanner({ title, text, action, children }: { title: string; text: string; action?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <Box position="relative" overflow="hidden" rounded="2xl" bg={NAVY_GRADIENT} color="white" px={{ base: "5", md: "7" }} py={{ base: "5", md: "6" }}>
+      <Box position="absolute" insetY="0" right="0" w={{ base: "full", md: "50%" }} aria-hidden>
+        <StarLattice color="#F9971D" opacity={0.18} />
+      </Box>
+      <Flex position="relative" align="center" gap="4" wrap="wrap">
+        <Circle size="14" flexShrink={0} bg="linear-gradient(160deg, #FDD199 0%, #F9971D 100%)" color="brand.900" boxShadow="0 0 36px rgba(251,183,94,0.4)">
+          <Trophy size={26} aria-hidden />
+        </Circle>
+        <Box flex="1" minW="0">
+          <Heading fontFamily="display" fontSize={{ base: "2xl", md: "3xl" }} lineHeight="1.15">
+            {title}
+          </Heading>
+          <Text color="whiteAlpha.800" fontSize="sm" mt="1">
+            {text}
+          </Text>
+        </Box>
+        {action}
+      </Flex>
+      {children}
+    </Box>
+  );
 }

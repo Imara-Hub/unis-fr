@@ -195,6 +195,9 @@ function Details({ participant: p, isAdmin }: { participant: ParticipantDetail; 
     [tx("Gender"), p.gender === "MALE" ? tx("Male") : tx("Female")],
     [tx("Province"), p.province],
     [tx("Commune"), p.commune],
+    // Asked since the place lists; null for people registered before.
+    ...(p.zone ? [[tx("Zone"), p.zone] as [string, string]] : []),
+    ...(p.quartier ? [[tx("Colline / Quartier"), p.quartier] as [string, string]] : []),
     [tx("Halaqa"), p.institution],
     ...(p.institutionLocation ? [[tx("Location"), p.institutionLocation] as [string, string]] : []),
     // Only people registered before the guardian was dropped from the form have one.

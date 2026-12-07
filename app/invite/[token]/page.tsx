@@ -33,9 +33,7 @@ function Invite() {
   const busy = loading || googleLoading;
   const [leaving, setLeaving] = useState(false);
   const account = useAccountForm();
-  const { form } = account;
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
+  const { form, setFieldErrors, error, setError, fail } = account;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -55,9 +53,7 @@ function Invite() {
       const params = new URLSearchParams({ created: "1", email: email.trim() });
       router.replace(`/login?${params}`);
     } catch (err) {
-      const failure = apiError(readApiError(err));
-      setError(failure.message);
-      setFieldErrors(failure.fields);
+      fail(err);
     }
   }
 
@@ -73,9 +69,7 @@ function Invite() {
       if (email) params.set("email", email);
       router.replace(`/login?${params}`);
     } catch (err) {
-      const failure = apiError(readApiError(err));
-      setError(failure.message);
-      setFieldErrors(failure.fields);
+      fail(err);
     }
   }
 
@@ -117,7 +111,7 @@ function Invite() {
         <Stack gap="5">
           <ErrorAlert message={error} />
 
-          <AccountFields account={account} fieldErrors={fieldErrors} />
+          <AccountFields account={account} />
 
           <Button type="submit" colorPalette="brand" size="lg" loading={busy}>
             {t.invite.submit}

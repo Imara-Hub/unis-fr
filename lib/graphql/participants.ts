@@ -46,6 +46,8 @@ export interface ParticipantRow {
 }
 
 export interface ParticipantDetail extends ParticipantRow {
+  zone: string | null; // null for people registered before the place lists
+  quartier: string | null; // colline or quartier; same
   institutionLocation: string | null; // where the madrassa / halaqah / markaz is; null for people registered before
   guardianName: string | null; // only for people registered before it was dropped
   guardianPhone: string | null;
@@ -132,6 +134,8 @@ const ROW_FIELDS = gql`
 const DETAIL_FIELDS = gql`
   fragment ParticipantDetailFields on Participant {
     ...ParticipantRowFields
+    zone
+    quartier
     institutionLocation
     guardianName
     guardianPhone

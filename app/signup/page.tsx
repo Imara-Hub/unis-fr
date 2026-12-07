@@ -3,7 +3,7 @@
 import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import { Button, Stack } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, type FormEvent } from "react";
 import { AuthCard, FullPageSpinner } from "@/components/AuthCard";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { AccountFields, useAccountForm } from "@/components/AccountFields";
@@ -42,9 +42,7 @@ export default function SignupPage() {
   }, [closed, busy, router]);
 
   const account = useAccountForm();
-  const { form } = account;
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
+  const { form, setFieldErrors, error, setError, fail } = account;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -62,9 +60,7 @@ export default function SignupPage() {
       await client.clearStore();
       router.replace("/dashboard");
     } catch (err) {
-      const failure = apiError(readApiError(err));
-      setError(failure.message);
-      setFieldErrors(failure.fields);
+      fail(err);
     }
   }
 
@@ -78,7 +74,7 @@ export default function SignupPage() {
       await client.clearStore();
       router.replace("/dashboard");
     } catch (err) {
-      setError(apiError(readApiError(err)).message);
+      fail(err);
     }
   }
 
@@ -110,7 +106,7 @@ export default function SignupPage() {
         <Stack gap="5">
           <ErrorAlert message={error} />
 
-          <AccountFields account={account} fieldErrors={fieldErrors} />
+          <AccountFields account={account} />
 
           <Button
             type="submit"

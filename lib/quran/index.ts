@@ -35,7 +35,6 @@ const SURAH_OFFSETS: number[] = [];
 }
 
 export const ayahCount = (surah: number) => SURAHS[surah - 1]?.[0] ?? 0;
-export const surahName = (surah: number) => SURAHS[surah - 1]?.[2] ?? "";
 export const surahArabicName = (surah: number) => SURAHS[surah - 1]?.[1] ?? "";
 
 export const isAyah = ({ surah, ayah }: AyahRef) =>
@@ -129,13 +128,6 @@ function ayahRangeInSpan(surah: number, [first, last]: [number, number]): [numbe
   const hi = Math.min(last, end);
   return lo > hi ? null : [lo - start + 1, hi - start + 1];
 }
-
-/** The surahs that have at least one ayah in the juz of question `question` (0-based). */
-export const surahsForQuestion = (question: number) => surahsInSpan(juzSpan(QUESTION_JUZ[question]!));
-
-/** The ayahs of a surah allowed for question `question` (0-based): [first, last], inclusive. */
-export const ayahRangeForQuestion = (surah: number, question: number) =>
-  ayahRangeInSpan(surah, juzSpan(QUESTION_JUZ[question]!));
 
 /** Where a juz starts and ends, e.g. juz 3: Al-Baqara 253 → Aal-i-Imraan 92. */
 export function juzBounds(juz: number): { first: AyahRef; last: AyahRef } {

@@ -29,12 +29,19 @@ export interface RegistrationInput {
   gender: Gender;
   province: string;
   commune: string;
+  // Picked from the lists; absent in registrations queued before they were asked.
+  zone?: string;
+  quartier?: string; // colline or quartier
   institution: string; // madrassa / halaqah / markaz
-  institutionLocation: string; // where it is
+  // Where the halaqa is, picked from the lists. Registrations queued before the lists have
+  // institutionLocation (one typed box) instead.
+  institutionProvince?: string;
+  institutionCommune?: string;
+  institutionZone?: string;
+  institutionQuartier?: string; // colline or quartier
+  institutionLocation?: string;
 }
 
-// Burundi's five provinces, as on the competition flyer: suggestions only, any province can be typed.
-export const PROVINCES = ["Bujumbura", "Buhumuza", "Burunga", "Butanyerere", "Gitega"] as const;
 // The flyer: "umri usio zidi 29".
 export const MAX_AGE = 29;
 // From this age (on the day of registration) the ID card or passport is required; younger

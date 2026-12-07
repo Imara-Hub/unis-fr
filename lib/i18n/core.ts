@@ -31,7 +31,6 @@ const APP: Record<Lang, Record<AppKey, string> | null> = { en: null, fr: appFr, 
 const DATE_LOCALES: Record<Lang, string[]> = { en: ["en-GB"], fr: ["fr-FR"], sw: ["sw-TZ", "sw"], rn: ["rn-BI", "fr-FR"] };
 
 let current: Lang = DEFAULT_LANG;
-export const currentLang = () => current;
 export function setCurrentLang(lang: Lang) {
   current = lang;
 }

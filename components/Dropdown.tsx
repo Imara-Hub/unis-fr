@@ -32,6 +32,7 @@ export function Dropdown({
   portalled = true,
   maxH = "72",
   minW = "56",
+  disabled = false,
   ...rest
 }: {
   value: string;
@@ -50,9 +51,57 @@ export function Dropdown({
   portalled?: boolean;
   maxH?: string;
   minW?: string;
+  /** Greyed out and closed, e.g. while it waits for another choice (the placeholder says which). */
+  disabled?: boolean;
 } & Omit<FlexProps, "onChange" | "children">) {
   const chosen = options.find((o) => o.value === value);
   const pill = shape === "pill";
+
+  const trigger = (
+    <Flex
+      as="button"
+      {...{ type: "button" }} // never submits the form it sits in
+      aria-label={label}
+      align="center"
+      gap="2"
+      h={size === "sm" ? "9" : "10"}
+      ps="3"
+      pe="2.5"
+      w={pill ? "auto" : "full"}
+      minW="0"
+      rounded={pill ? "full" : "lg"}
+      borderWidth="1px"
+      borderColor="blackAlpha.200"
+      bg="white"
+      color="brand.900"
+      fontSize="sm"
+      fontWeight="semibold"
+      cursor="pointer"
+      textAlign="start"
+      transition="background 0.15s, border-color 0.15s, box-shadow 0.15s"
+      _hover={{ bg: "brand.50", borderColor: "brand.200" }}
+      _expanded={{ bg: "brand.50", borderColor: "brand.300", boxShadow: "0 0 0 3px rgba(52,67,127,0.12)" }}
+      _focusVisible={{ outline: "2px solid", outlineColor: "brand.400", outlineOffset: "2px" }}
+      css={{ "&[data-state=open] .dropdown-chevron": { transform: "rotate(180deg)" } }}
+      _disabled={{ bg: "blackAlpha.50", borderColor: "blackAlpha.100", cursor: "not-allowed", _hover: { bg: "blackAlpha.50", borderColor: "blackAlpha.100" } }}
+      {...{ disabled }}
+      {...rest}
+    >
+      {icon && (
+        <Box as="span" display="inline-flex" color="gold.600" flexShrink={0} aria-hidden>
+          {icon}
+        </Box>
+      )}
+      <Text as="span" flex="1" minW="0" truncate color={chosen ? "brand.900" : "fg.muted"} fontWeight={chosen ? "semibold" : "medium"}>
+        {chosen?.label ?? placeholder ?? ""}
+      </Text>
+      <Box as="span" className="dropdown-chevron" display="inline-flex" color="fg.muted" flexShrink={0} transition="transform 0.2s" aria-hidden>
+        <ChevronDown size={14} />
+      </Box>
+    </Flex>
+  );
+  // Disabled: only the closed box, no list to open.
+  if (disabled) return trigger;
 
   return (
     <Menu.Root
@@ -61,47 +110,7 @@ export function Dropdown({
       lazyMount
       unmountOnExit
     >
-      <Menu.Trigger asChild>
-        <Flex
-          as="button"
-          {...{ type: "button" }} // never submits the form it sits in
-          aria-label={label}
-          align="center"
-          gap="2"
-          h={size === "sm" ? "9" : "10"}
-          ps="3"
-          pe="2.5"
-          w={pill ? "auto" : "full"}
-          minW="0"
-          rounded={pill ? "full" : "lg"}
-          borderWidth="1px"
-          borderColor="blackAlpha.200"
-          bg="white"
-          color="brand.900"
-          fontSize="sm"
-          fontWeight="semibold"
-          cursor="pointer"
-          textAlign="start"
-          transition="background 0.15s, border-color 0.15s, box-shadow 0.15s"
-          _hover={{ bg: "brand.50", borderColor: "brand.200" }}
-          _expanded={{ bg: "brand.50", borderColor: "brand.300", boxShadow: "0 0 0 3px rgba(52,67,127,0.12)" }}
-          _focusVisible={{ outline: "2px solid", outlineColor: "brand.400", outlineOffset: "2px" }}
-          css={{ "&[data-state=open] .dropdown-chevron": { transform: "rotate(180deg)" } }}
-          {...rest}
-        >
-          {icon && (
-            <Box as="span" display="inline-flex" color="gold.600" flexShrink={0} aria-hidden>
-              {icon}
-            </Box>
-          )}
-          <Text as="span" flex="1" minW="0" truncate color={chosen ? "brand.900" : "fg.muted"} fontWeight={chosen ? "semibold" : "medium"}>
-            {chosen?.label ?? placeholder ?? ""}
-          </Text>
-          <Box as="span" className="dropdown-chevron" display="inline-flex" color="fg.muted" flexShrink={0} transition="transform 0.2s" aria-hidden>
-            <ChevronDown size={14} />
-          </Box>
-        </Flex>
-      </Menu.Trigger>
+      <Menu.Trigger asChild>{trigger}</Menu.Trigger>
       <MaybePortal on={portalled}>
         <Menu.Positioner>
           <DropdownCard title={label} icon={icon} minW={minW} maxH={maxH}>

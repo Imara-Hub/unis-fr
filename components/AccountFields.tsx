@@ -4,6 +4,7 @@ import { Input, InputGroup } from "@chakra-ui/react";
 import { useState, type ChangeEvent } from "react";
 import { FormField } from "@/components/FormField";
 import { MailIcon, PasswordInput, PasswordStrength, UserIcon } from "@/components/PasswordInput";
+import { readApiError } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 
 // A new account's name, email and password (typed twice): the sign-up page (the first admin) and
@@ -15,15 +16,23 @@ export function useAccountForm() {
   const set = (key: keyof AccountForm) => (e: ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }));
   // Not while the second password is still being typed: only once it is as long as the first.
   const confirmMismatch = form.confirm.length >= form.password.length && form.confirm.length > 0 && form.confirm !== form.password;
-  return { form, set, confirmMismatch };
+  // The server's answer when creating the account fails: a message above the form, and the
+  // fields it names under each field.
+  const { apiError } = useI18n();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const fail = (err: unknown) => {
+    const failure = apiError(readApiError(err));
+    setError(failure.message);
+    setFieldErrors(failure.fields);
+  };
+  return { form, set, confirmMismatch, fieldErrors, setFieldErrors, error, setError, fail };
 }
 
 export function AccountFields({
-  account: { form, set, confirmMismatch },
-  fieldErrors,
+  account: { form, set, confirmMismatch, fieldErrors },
 }: {
   account: ReturnType<typeof useAccountForm>;
-  fieldErrors: Record<string, string>;
 }) {
   const { t } = useI18n();
   return (

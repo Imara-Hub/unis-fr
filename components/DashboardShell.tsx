@@ -314,20 +314,16 @@ function NavTabs({ role }: { role: Role }) {
   );
 }
 
-// Judges: no sidebar, the whole width goes to the page (the mushaf needs it); the menu lives in the top bar.
-function JudgeShell({
-  user,
-  live,
-  onLogout,
-  loggingOut,
-  children,
-}: {
+interface ShellProps {
   user: User;
   live: boolean;
   onLogout: () => void;
   loggingOut: boolean;
   children: ReactNode;
-}) {
+}
+
+// Judges: no sidebar, the whole width goes to the page (the mushaf needs it); the menu lives in the top bar.
+function JudgeShell({ user, live, onLogout, loggingOut, children }: ShellProps) {
   const pathname = usePathname();
   return (
     <Flex direction="column" minH="100dvh">
@@ -370,13 +366,7 @@ function JudgeShell({
   );
 }
 
-export function DashboardShell(props: {
-  user: User;
-  live: boolean;
-  onLogout: () => void;
-  loggingOut: boolean;
-  children: ReactNode;
-}) {
+export function DashboardShell(props: ShellProps) {
   const judge = props.user.role === "JUDGE";
   // Judges always work in the current year (only admin and staff look back at past years).
   useEffect(() => {
@@ -386,19 +376,7 @@ export function DashboardShell(props: {
   return <SidebarShell {...props} />;
 }
 
-function SidebarShell({
-  user,
-  live,
-  onLogout,
-  loggingOut,
-  children,
-}: {
-  user: User;
-  live: boolean;
-  onLogout: () => void;
-  loggingOut: boolean;
-  children: ReactNode;
-}) {
+function SidebarShell({ user, live, onLogout, loggingOut, children }: ShellProps) {
   const manyYears = (useQuery(SEASONS).data?.seasons.length ?? 0) >= 2; // the year picker shows
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();

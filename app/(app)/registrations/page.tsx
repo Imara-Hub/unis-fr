@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { AdminOnly } from "@/components/AdminOnly";
 import { PublishReviews } from "@/components/PublishReviews";
 import { Delayed } from "@/components/Delayed";
+import { FilterTabs } from "@/components/FilterTabs";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { NumberTag } from "@/components/NumberTag";
 import { PageHeader } from "@/components/PageHeader";
@@ -111,50 +112,12 @@ function Registrations() {
       )}
 
       <Card.Root overflow="hidden">
-        <Flex gap="1" overflowX="auto" role="tablist" aria-label={tx("Review status")} px={{ base: "2", md: "4" }} borderBottomWidth="1px">
-          {TABS.map((t) => {
-            const active = review === t.review;
-            return (
-              <Flex
-                as="button"
-                key={t.review}
-                role="tab"
-                aria-selected={active}
-                onClick={() => setReview(t.review)}
-                align="center"
-                gap="2"
-                px="3"
-                pt="3.5"
-                pb="3"
-                mb="-1px"
-                fontSize="sm"
-                whiteSpace="nowrap"
-                fontWeight={active ? "semibold" : "medium"}
-                color={active ? "brand.900" : "fg.muted"}
-                borderBottomWidth="2px"
-                borderBottomColor={active ? "gold.400" : "transparent"}
-                cursor="pointer"
-                _hover={{ color: "brand.900" }}
-                _focusVisible={{ outline: "2px solid", outlineColor: "brand.500", outlineOffset: "-2px" }}
-              >
-                <Box w="2" h="2" rounded="full" bg={t.dot} flexShrink={0} />
-                {tx(t.label)}
-                <Text
-                  as="span"
-                  fontSize="xs"
-                  px="1.5"
-                  rounded="full"
-                  minW="6"
-                  textAlign="center"
-                  bg={active ? "brand.900" : "bg.muted"}
-                  color={active ? "white" : "fg.muted"}
-                >
-                  {c ? (c[t.count] ?? 0) : "·"}
-                </Text>
-              </Flex>
-            );
-          })}
-        </Flex>
+        <FilterTabs
+          label={tx("Review status")}
+          tabs={TABS.map((t) => ({ value: t.review, label: tx(t.label), dot: t.dot, count: c ? (c[t.count] ?? 0) : null }))}
+          value={review}
+          onChange={setReview}
+        />
 
         <Box px={{ base: "3", md: "4" }} py="3" bg="bg.subtle" borderBottomWidth="1px">
           <InputGroup startElement={<Search size={16} />}>
