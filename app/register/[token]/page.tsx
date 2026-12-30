@@ -120,6 +120,19 @@ const asHalaqaPlace = (p: Partial<Place>): Partial<FormState> =>
     Object.entries(p).map(([k, v]) => [`institution${k[0]!.toUpperCase()}${k.slice(1)}`, v]),
   ) as Partial<FormState>;
 
+// Fields filled in by picking (cards or lists): "Choose one." when empty, not "Fill this in."
+const CHOICE_FIELDS = new Set<keyof FormState>([
+  "registeredBy",
+  "contactRelation",
+  "contactInstitutionType",
+  "gender",
+  "province",
+  "commune",
+  "zone",
+  "quartier",
+  ...HALAQA_PLACE,
+]);
+
 // What must be filled in depends on who fills in the form.
 function requiredFields(f: FormState): (keyof FormState)[] {
   const always: (keyof FormState)[] = ["registeredBy", "fullName", "dateOfBirth", "gender", "province", "commune", "zone", "quartier", "institution", ...HALAQA_PLACE];
@@ -541,6 +554,9 @@ function RegistrationForm({
   const [preparingId, setPreparingId] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Counts refused submits: each one moves the page to the first field marked wrong.
+  const [jump, setJump] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   // The ID card or passport is required from 18 years old (age today), optional below.
   const idRequired = form.dateOfBirth ? ageOf(form.dateOfBirth) >= ID_DOCUMENT_AGE : null;
   const [error, setError] = useState<string | null>(null);
@@ -557,15 +573,16 @@ function RegistrationForm({
     };
   }, [idPreview]);
 
-  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
   const choose = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setFieldErrors(({ [key]: _, ...rest }) => rest);
   };
+  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    choose(key, e.target.value);
   // The halaqa is usually the school / masjid / markaz itself: filled in along, until changed.
   const setInstitutionName = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
+    setFieldErrors(({ contactInstitutionName: _, ...rest }) => rest);
     setForm((f) => ({
       ...f,
       contactInstitutionName: value,
@@ -626,44 +643,29 @@ function RegistrationForm({
     }
   }
 
+  // Everything still missing or wrong, each with its message (empty when the form is complete).
+  function formProblems(): Record<string, string> {
+    const problems: Record<string, string> = {};
+    for (const k of requiredFields(form)) {
+      if (!form[k]) problems[k] = CHOICE_FIELDS.has(k) ? tr.errChooseOne : tr.errRequired;
+    }
+    if (form.fullName && !splitName(form.fullName)) problems.fullName = tr.errFullName;
+    if (!photo) problems.photo = tr.errAddPhoto;
+    if (!idDocument && idRequired) problems.idDocument = tr.errAddId;
+    if (!accepted) problems.acceptTerms = tr.errAcceptTerms;
+    return problems;
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setFieldErrors({});
-    if (!form.registeredBy) {
-      setFieldErrors({ registeredBy: tr.errChooseOne });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    const problems = formProblems();
+    setFieldErrors(problems);
+    if (Object.keys(problems).length > 0) {
+      setJump((n) => n + 1);
       return;
     }
-    if (form.registeredBy === "GUARDIAN" && !form.contactRelation) {
-      setFieldErrors({ contactRelation: tr.errChooseOne });
-      return;
-    }
-    if (form.registeredBy === "INSTITUTION" && !form.contactInstitutionType) {
-      setFieldErrors({ contactInstitutionType: tr.errChooseOne });
-      return;
-    }
-    if (!splitName(form.fullName)) {
-      setFieldErrors({ fullName: tr.errFullName });
-      return;
-    }
-    if (!photo) {
-      setFieldErrors({ photo: tr.errAddPhoto });
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-    if (!form.gender) {
-      setFieldErrors({ gender: tr.errChooseOne });
-      return;
-    }
-    if (!idDocument && idRequired) {
-      setFieldErrors({ idDocument: tr.errAddId });
-      return;
-    }
-    if (!accepted) {
-      setFieldErrors({ acceptTerms: tr.errAcceptTerms });
-      return;
-    }
+    if (!photo) return; // checked above; says so to TypeScript
 
     setSubmitting(true);
     const input = toInput(form);
@@ -701,17 +703,25 @@ function RegistrationForm({
     const fields = Object.fromEntries(Object.entries(failure.fields).map(([k, v]) => [CONTACT_FIELDS[k] ?? k, v]));
     setFieldErrors(field ? { [field]: failure.message } : fields);
     setError(field ? null : failure.message);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (field) setJump((n) => n + 1);
+    else window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const missing =
-    requiredFields(form).some((k) => !form[k]) ||
-    !photo ||
-    (idRequired !== false && !idDocument) ||
-    !accepted;
+  // After a refused submit: bring the first field marked wrong into view, and put the cursor in it.
+  useEffect(() => {
+    if (!jump) return;
+    const marked = formRef.current?.querySelector<HTMLElement>('[data-invalid], [role="alert"]');
+    if (!marked) return;
+    const box = marked.getAttribute("role") === "alert" ? (marked.parentElement ?? marked) : marked;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    const target =
+      box.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="file"]):not(:disabled), textarea') ??
+      box.querySelector<HTMLElement>("button:not(:disabled), [tabindex='0']");
+    target?.focus({ preventScroll: true });
+  }, [jump]);
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form ref={formRef} onSubmit={onSubmit} noValidate>
       <Stack gap="7">
         <ErrorAlert message={error} />
 
@@ -787,10 +797,7 @@ function RegistrationForm({
             <Input
               autoComplete="name"
               value={form.fullName}
-              onChange={(e) => {
-                set("fullName")(e);
-                setFieldErrors(({ fullName: _, ...rest }) => rest);
-              }}
+              onChange={set("fullName")}
             />
           </FormField>
           {/* Without the phone, the date of birth takes the whole width. */}
@@ -923,7 +930,7 @@ function RegistrationForm({
           colorPalette="brand"
           size="lg"
           loading={submitting}
-          disabled={missing || preparing || preparingId}
+          disabled={preparing || preparingId}
         >
           {tr.submit}
         </Button>

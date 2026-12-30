@@ -20,6 +20,16 @@ interface Part {
   color: string;
 }
 
+// A typed name reduced to what tells it apart: no case, accents, spaces or punctuation.
+const sameName = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ");
+
 // The whole competition on the association's letterhead, from the same live lists as the
 // dashboard: the key figures and who competes (page 1), how the scores, provinces and ages are
 // spread (page 2), and the finalists (or the final's ranking once it is scored) on the last pages.
@@ -66,7 +76,8 @@ export default function SummaryPrintPage() {
     };
     const provinces = [...count((p) => p.province.trim() || "—").entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
     const ages = [...count((p) => String(ageOf(p.dateOfBirth))).entries()].sort((a, b) => Number(a[0]) - Number(b[0]));
-    const institutions = count((p) => p.institution.trim() || "—").size;
+    // The halaqa name is typed: "Markaz Nour", "MARKAZ  NOUR" and "Markaz Nour." are one halaqa.
+    const institutions = count((p) => sameName(p.institution) || "—").size;
 
     // The final's ranking once scored; before that, the finalists by tasfia score.
     const finalOn = approved.some((p) => p.finalScore !== null);
