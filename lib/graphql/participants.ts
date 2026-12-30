@@ -30,6 +30,8 @@ export interface ParticipantRow {
   contact: RegistrarContact | null; // null when they registered themselves
   institution: string;
   commune: string;
+  zone: string | null; // null for people registered before the place lists
+  quartier: string | null; // colline or quartier; same
   province: string;
   gender: Gender;
   dateOfBirth: string;
@@ -46,8 +48,6 @@ export interface ParticipantRow {
 }
 
 export interface ParticipantDetail extends ParticipantRow {
-  zone: string | null; // null for people registered before the place lists
-  quartier: string | null; // colline or quartier; same
   institutionLocation: string | null; // where the madrassa / halaqah / markaz is; null for people registered before
   guardianName: string | null; // only for people registered before it was dropped
   guardianPhone: string | null;
@@ -114,6 +114,8 @@ const ROW_FIELDS = gql`
     }
     institution
     commune
+    zone
+    quartier
     province
     gender
     dateOfBirth
@@ -134,8 +136,6 @@ const ROW_FIELDS = gql`
 const DETAIL_FIELDS = gql`
   fragment ParticipantDetailFields on Participant {
     ...ParticipantRowFields
-    zone
-    quartier
     institutionLocation
     guardianName
     guardianPhone

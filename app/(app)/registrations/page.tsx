@@ -21,6 +21,7 @@ import type { AppKey } from "@/lib/i18n";
 import { formatPhone, reachPhone } from "@/lib/phone";
 import { useRegistrar } from "@/components/Registrar";
 import { useI18n } from "@/lib/i18n";
+import { sameName } from "@/lib/names";
 
 const TABS: { review: ReviewStatus; label: AppKey; count: "awaitingReview" | "rejected" | "total"; dot: string }[] = [
   { review: "PENDING_REVIEW", label: "Awaiting review", count: "awaitingReview", dot: "#DD6B20" },
@@ -45,21 +46,29 @@ function Registrations() {
   const list = useQuery(PARTICIPANTS, { variables: { status: null, search: null, review } });
   const { tx } = useI18n();
 
-  const loaded = list.data?.participants ?? list.previousData?.participants;
+  // Only this tab's list: while another tab's loads, its placeholders show, not the last tab's
+  // people (who would also put "Review one by one" on someone already decided).
+  const loaded = list.data?.participants;
   const c = counts.data?.participantCounts;
 
   const shown = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    const digits = q.replace(/\D/g, "");
+    // Capitals, accents and punctuation ignored, as in the filters (lib/names.ts):
+    // "ndayishimiye" finds "Ndáyishimiye".
+    const q = sameName(searchText);
+    const digits = searchText.replace(/\D/g, "");
     const all = (loaded ?? []).filter(
       (p) =>
         !q ||
-        p.fullName.toLowerCase().includes(q) ||
-        p.institution.toLowerCase().includes(q) ||
-        p.commune.toLowerCase().includes(q) ||
-        // Everyone a parent or a markaz registered: by its name or phone.
-        Boolean(p.contact?.name.toLowerCase().includes(q)) ||
-        Boolean(p.contact?.institutionName?.toLowerCase().includes(q)) ||
+        [
+          p.fullName,
+          p.institution,
+          p.commune,
+          p.zone,
+          p.quartier,
+          // Everyone a parent or a markaz registered: by its name or phone.
+          p.contact?.name,
+          p.contact?.institutionName,
+        ].some((text) => text && sameName(text).includes(q)) ||
         (digits.length >= 3 && [p.phone, p.contact?.phone].some((phone) => phone?.includes(digits))),
     );
     // The queue in arrival order (first come, first reviewed); the decided lists newest first.
