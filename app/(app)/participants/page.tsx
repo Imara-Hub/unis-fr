@@ -47,6 +47,7 @@ import { formatPhone, reachPhone } from "@/lib/phone";
 import type { AppKey } from "@/lib/i18n";
 import { ArrowUpDown, Copy, Download, Ellipsis, Eye, LayoutGrid, List, Phone, Printer, Search, SlidersHorizontal, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { sameName, uniqueNames } from "@/lib/names";
 import { Dropdown, DropdownCard, dropdownItemStyle, ItemBadge } from "@/components/Dropdown";
 
 // Result tabs: filtered on the server, with the server's counts.
@@ -113,7 +114,9 @@ function readView(): View {
   return memoryView ?? "list";
 }
 
-const uniqueSorted = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
+
+// A participant matches a chosen name however theirs was typed.
+const same = (a: string, b: string) => sameName(a) === sameName(b);
 
 export default function ParticipantsPage() {
   // Only the admin can search by phone (nobody else sees phones).
@@ -139,11 +142,12 @@ export default function ParticipantsPage() {
   // Choices come from the people actually registered; communes follow the chosen province.
   const options = useMemo(() => {
     const all = loaded ?? [];
-    const inProvince = filters.province ? all.filter((p) => p.province === filters.province) : all;
+    const inProvince = filters.province ? all.filter((p) => same(p.province, filters.province)) : all;
+    // Typed names: one choice for "Markaz Nour" and "MARKAZ  NOUR" (lib/names.ts).
     return {
-      provinces: uniqueSorted(all.map((p) => p.province)),
-      communes: uniqueSorted(inProvince.map((p) => p.commune)),
-      institutions: uniqueSorted(inProvince.map((p) => p.institution)),
+      provinces: uniqueNames(all.map((p) => p.province)),
+      communes: uniqueNames(inProvince.map((p) => p.commune)),
+      institutions: uniqueNames(inProvince.map((p) => p.institution)),
     };
   }, [loaded, filters.province]);
 
@@ -152,9 +156,9 @@ export default function ParticipantsPage() {
     return (loaded ?? [])
       .filter(
         (p) =>
-          (!filters.province || p.province === filters.province) &&
-          (!filters.commune || p.commune === filters.commune) &&
-          (!filters.institution || p.institution === filters.institution) &&
+          (!filters.province || same(p.province, filters.province)) &&
+          (!filters.commune || same(p.commune, filters.commune)) &&
+          (!filters.institution || same(p.institution, filters.institution)) &&
           (!filters.gender || p.gender === filters.gender) &&
           (!age || age.test(ageOf(p.dateOfBirth))),
       )

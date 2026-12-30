@@ -10,6 +10,7 @@ import { ageOf } from "@/lib/dates";
 import { readApiError } from "@/lib/errors";
 import { PARTICIPANT_COUNTS, PARTICIPANTS, type ParticipantRow } from "@/lib/graphql/participants";
 import { useI18n } from "@/lib/i18n";
+import { sameName } from "@/lib/names";
 
 const MUTED = "#4A4F66";
 const LINE = "#C9CCD8";
@@ -19,16 +20,6 @@ interface Part {
   value: number;
   color: string;
 }
-
-// A typed name reduced to what tells it apart: no case, accents, spaces or punctuation.
-const sameName = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .join(" ");
 
 // The whole competition on the association's letterhead, from the same live lists as the
 // dashboard: the key figures and who competes (page 1), how the scores, provinces and ages are

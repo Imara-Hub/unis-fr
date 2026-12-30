@@ -31,7 +31,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { PlacePicker, type Place, type PlaceLabels } from "@/components/PlacePicker";
 import { API_ORIGIN } from "@/lib/api";
 import { ageOf } from "@/lib/dates";
-import { readApiError } from "@/lib/errors";
+import { readApiError, type ApiError } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 import {
   GUARDIAN_RELATIONS,
@@ -217,6 +217,49 @@ const FIELD_OF_CODE: Record<string, keyof FormState | "photo" | "idDocument" | "
   ID_DOCUMENT_REQUIRED: "idDocument",
 };
 
+// The server's refusal as messages under this form's fields (empty when it is about the whole
+// registration, e.g. ALREADY_REGISTERED: then it shows above the form).
+function fieldErrorsOf(failure: ApiError): Record<string, string> {
+  const field = failure.code ? FIELD_OF_CODE[failure.code] : undefined;
+  if (field) return { [field]: failure.message };
+  return Object.fromEntries(Object.entries(failure.fields).map(([k, v]) => [CONTACT_FIELDS[k] ?? k, v]));
+}
+
+// A registration saved on the phone, back in the form's shape ("Fix it"): the reverse of toInput.
+function fromInput(input: RegistrationInput): Partial<FormState> {
+  const c = input.contact;
+  return {
+    fullName: [input.firstName, input.middleName, input.lastName].filter(Boolean).join(" "),
+    phone: input.phone ?? "",
+    dateOfBirth: input.dateOfBirth,
+    gender: input.gender,
+    province: input.province,
+    commune: input.commune,
+    zone: input.zone ?? "",
+    quartier: input.quartier ?? "",
+    institution: input.institution,
+    institutionProvince: input.institutionProvince ?? "",
+    institutionCommune: input.institutionCommune ?? "",
+    institutionZone: input.institutionZone ?? "",
+    institutionQuartier: input.institutionQuartier ?? "",
+    registeredBy: input.registeredBy,
+    contactName: c?.name ?? "",
+    contactPhone: c?.phone ?? "",
+    contactRelation: c?.relation ?? "",
+    contactInstitutionType: c?.institutionType ?? "",
+    contactInstitutionName: c?.institutionName ?? "",
+  };
+}
+
+// What "Fix it" hands to the form besides the typed details: the photos, the server's answer and
+// the terms version the person accepted.
+interface Restore {
+  photo: Blob;
+  idDocument: Blob | null;
+  failure: { code?: string; message: string; fields: Record<string, string> };
+  termsVersion: number;
+}
+
 // The competition banner above the form.
 const banner = <CompetitionBand />;
 
@@ -276,10 +319,25 @@ function Register() {
   const [prefill, setPrefill] = useState<Partial<FormState>>({});
   const [round, setRound] = useState(0);
   const [closed, setClosed] = useState(false);
+  // A refused registration from this phone, back in the form to correct ("Fix it"). Once it is
+  // sent (or saved again), the refused copy is removed.
+  const [fixing, setFixing] = useState<QueuedRegistration | null>(null);
+  function fix(item: QueuedRegistration) {
+    setPrefill(fromInput(item.input));
+    setFixing(item);
+    setRound((r) => r + 1);
+    setDone(null);
+    window.scrollTo({ top: 0 });
+  }
+  async function fixed() {
+    if (!fixing) return;
+    await queue.remove(fixing);
+    setFixing(null);
+  }
 
   // Only the first load: a refetch (new terms after TERMS_CHANGED) keeps the form and what was typed.
   if (status.loading && !status.data && !waking.tries) return <FullPageSpinner />;
-  const notice = <QueueNotice queue={queue} terms={status.data?.registrationLinkStatus.terms ?? null} />;
+  const notice = <QueueNotice queue={queue} terms={status.data?.registrationLinkStatus.terms ?? null} fixingId={fixing?.id ?? null} onFix={fix} />;
   // The server is asleep (it rests after a quiet time) or the connection dropped: it is woken and
   // asked again by itself for up to ~2 minutes, before showing the error with "Try again".
   if (!status.data && (waking.retrying || (status.loading && waking.tries > 0))) {
@@ -345,6 +403,7 @@ function Register() {
                 size="lg"
                 onClick={() => {
                   setPrefill(done.keep);
+                  setFixing(null);
                   setRound((r) => r + 1);
                   setDone(null);
                   window.scrollTo({ top: 0 });
@@ -388,10 +447,23 @@ function Register() {
         token={token}
         terms={link.terms}
         initial={prefill}
-        onDone={(fullName, keep) => setDone({ fullName, keep })}
+        restore={
+          fixing && fixing.refused
+            ? {
+                photo: fixing.photo,
+                idDocument: fixing.idDocument,
+                failure: { ...fixing.refused, fields: fixing.refused.fields ?? {} },
+                termsVersion: fixing.terms.termsVersion,
+              }
+            : null
+        }
+        onDone={(fullName, keep) => {
+          setDone({ fullName, keep });
+          void fixed();
+        }}
         onQueued={(fullName, keep) => {
           setDone({ fullName, keep, queued: true });
-          void queue.refresh();
+          void fixed().then(queue.refresh);
         }}
         onClosed={() => setClosed(true)}
         onTermsChanged={() => void status.refetch()}
@@ -451,15 +523,20 @@ function useRegistrationQueue(token: string) {
 function QueueNotice({
   queue,
   terms,
+  fixingId,
+  onFix,
 }: {
   queue: ReturnType<typeof useRegistrationQueue>;
   terms: { text: string; version: number } | null;
+  // The one open in the form below ("Fix it"): not listed again.
+  fixingId: number | null;
+  onFix: (item: QueuedRegistration) => void;
 }) {
   const { t, apiError } = useI18n();
   const tr = t.register;
   const [sending, setSending] = useState<number | null>(null);
   const waiting = queue.items.filter(isWaiting);
-  const refused = queue.items.filter((i) => !isWaiting(i));
+  const refused = queue.items.filter((i) => !isWaiting(i) && i.id !== fixingId);
   if (!waiting.length && !refused.length && !queue.sent.length) return null;
 
   return (
@@ -512,6 +589,11 @@ function QueueNotice({
                   {tr.queueAcceptSend}
                 </Button>
               )}
+              {!newTerms && (
+                <Button size="sm" colorPalette="brand" onClick={() => onFix(item)}>
+                  {tr.queueFix}
+                </Button>
+              )}
               <Button size="sm" variant="outline" colorPalette="red" disabled={sending === item.id} onClick={() => void queue.remove(item)}>
                 {tr.queueRemove}
               </Button>
@@ -527,6 +609,7 @@ function RegistrationForm({
   token,
   terms,
   initial,
+  restore,
   onDone,
   onQueued,
   onClosed,
@@ -535,6 +618,7 @@ function RegistrationForm({
   token: string;
   terms: { text: string; version: number };
   initial: Partial<FormState>;
+  restore: Restore | null;
   onDone: (fullName: string, keep: Partial<FormState>) => void;
   onQueued: (fullName: string, keep: Partial<FormState>) => void;
   onClosed: () => void;
@@ -544,22 +628,28 @@ function RegistrationForm({
   const tr = t.register;
   const [form, setForm] = useState<FormState>({ ...EMPTY, ...initial });
   // The terms version the person ticked "I accept" for. New terms (after TERMS_CHANGED) untick it.
-  const [acceptedVersion, setAcceptedVersion] = useState<number | null>(null);
+  const [acceptedVersion, setAcceptedVersion] = useState<number | null>(restore?.termsVersion === terms.version ? terms.version : null);
   const accepted = acceptedVersion === terms.version;
-  const [photo, setPhoto] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<Blob | null>(restore?.photo ?? null);
+  const [preview, setPreview] = useState<string | null>(() => (restore ? URL.createObjectURL(restore.photo) : null));
   const [preparing, setPreparing] = useState(false);
-  const [idDocument, setIdDocument] = useState<Blob | null>(null);
-  const [idPreview, setIdPreview] = useState<string | null>(null);
+  const [idDocument, setIdDocument] = useState<Blob | null>(restore?.idDocument ?? null);
+  const [idPreview, setIdPreview] = useState<string | null>(() => (restore?.idDocument ? URL.createObjectURL(restore.idDocument) : null));
   const [preparingId, setPreparingId] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  // Counts refused submits: each one moves the page to the first field marked wrong.
-  const [jump, setJump] = useState(0);
+  // "Fix it": the server's answer, under the fields it names (or above the form).
+  const restored = restore ? apiError(restore.failure) : null;
+  const restoredFields = restored ? fieldErrorsOf(restored) : {};
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>(restoredFields);
+  // Counts refused submits: each one moves the page to the first field marked wrong (at once
+  // for a registration opened with "Fix it").
+  const [jump, setJump] = useState(restore ? 1 : 0);
   const formRef = useRef<HTMLFormElement>(null);
   // The ID card or passport is required from 18 years old (age today), optional below.
   const idRequired = form.dateOfBirth ? ageOf(form.dateOfBirth) >= ID_DOCUMENT_AGE : null;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    restored && Object.keys(restoredFields).length === 0 && restored.code !== "VALIDATION_FAILED" ? restored.message : null,
+  );
 
   // Free the preview image memory when it changes or the page closes.
   useEffect(() => {
@@ -700,8 +790,7 @@ function RegistrationForm({
       return;
     }
     const field = result.code ? FIELD_OF_CODE[result.code] : undefined;
-    const fields = Object.fromEntries(Object.entries(failure.fields).map(([k, v]) => [CONTACT_FIELDS[k] ?? k, v]));
-    setFieldErrors(field ? { [field]: failure.message } : fields);
+    setFieldErrors(fieldErrorsOf(failure));
     setError(field ? null : failure.message);
     if (field) setJump((n) => n + 1);
     else window.scrollTo({ top: 0, behavior: "smooth" });

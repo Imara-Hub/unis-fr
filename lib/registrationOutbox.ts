@@ -14,9 +14,10 @@ export interface QueuedRegistration {
   photo: Blob;
   idDocument: Blob | null; // under 18 it may be left out
   savedAt: number;
-  // The server answered but refused it (terms changed, link closed…): no automatic retry; the
-  // person gets it back in the form to fix and send.
-  refused: { code?: string; message: string } | null;
+  // The server answered but refused it (terms changed, link closed, a field it does not accept…):
+  // no automatic retry; "Fix it" puts it back in the form, `fields` marked, to correct and send.
+  // `fields` is missing on registrations refused before it was kept.
+  refused: { code?: string; message: string; fields?: Record<string, string> } | null;
 }
 
 const DB = "musabaqa";
@@ -100,7 +101,7 @@ export async function sendQueued(item: QueuedRegistration): Promise<{ outcome: S
     return { outcome: "sent" };
   }
   if (!result.code || TRY_LATER.has(result.code)) return { outcome: "waiting" }; // no connection, or busy: later
-  await markRefused(item, { code: result.code, message: result.message });
+  await markRefused(item, { code: result.code, message: result.message, fields: result.fields });
   return { outcome: "refused", error: result };
 }
 
