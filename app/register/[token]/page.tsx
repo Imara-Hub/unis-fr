@@ -21,7 +21,7 @@ import {
 } from "@chakra-ui/react";
 import { Camera, Check, CircleCheck, CloudOff, IdCard, MapPin, RefreshCw, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthCard, FullPageSpinner } from "@/components/AuthCard";
 import { BirthDatePicker } from "@/components/BirthDatePicker";
 import { ErrorAlert } from "@/components/ErrorAlert";
@@ -249,6 +249,29 @@ function fromInput(input: RegistrationInput): Partial<FormState> {
     contactInstitutionType: c?.institutionType ?? "",
     contactInstitutionName: c?.institutionName ?? "",
   };
+}
+
+// A picture on the phone, as an address an <img> can show; freed a moment after the picture
+// changes or the form closes. Not at once: in development React mounts the form twice, and the
+// second mount would show an address already freed (it cancels the pending free instead).
+const pendingFree = new Map<string, ReturnType<typeof setTimeout>>();
+function useObjectUrl(blob: Blob | null): string | null {
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
+  useEffect(() => {
+    if (!url) return;
+    clearTimeout(pendingFree.get(url));
+    pendingFree.delete(url);
+    return () => {
+      pendingFree.set(
+        url,
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+          pendingFree.delete(url);
+        }, 1000),
+      );
+    };
+  }, [url]);
+  return url;
 }
 
 // What "Fix it" hands to the form besides the typed details: the photos, the server's answer and
@@ -631,10 +654,10 @@ function RegistrationForm({
   const [acceptedVersion, setAcceptedVersion] = useState<number | null>(restore?.termsVersion === terms.version ? terms.version : null);
   const accepted = acceptedVersion === terms.version;
   const [photo, setPhoto] = useState<Blob | null>(restore?.photo ?? null);
-  const [preview, setPreview] = useState<string | null>(() => (restore ? URL.createObjectURL(restore.photo) : null));
+
   const [preparing, setPreparing] = useState(false);
   const [idDocument, setIdDocument] = useState<Blob | null>(restore?.idDocument ?? null);
-  const [idPreview, setIdPreview] = useState<string | null>(() => (restore?.idDocument ? URL.createObjectURL(restore.idDocument) : null));
+
   const [preparingId, setPreparingId] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // "Fix it": the server's answer, under the fields it names (or above the form).
@@ -652,16 +675,8 @@ function RegistrationForm({
   );
 
   // Free the preview image memory when it changes or the page closes.
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-  useEffect(() => {
-    return () => {
-      if (idPreview) URL.revokeObjectURL(idPreview);
-    };
-  }, [idPreview]);
+  const preview = useObjectUrl(photo);
+  const idPreview = useObjectUrl(idDocument);
 
   const choose = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -679,6 +694,12 @@ function RegistrationForm({
       institution: f.institution === f.contactInstitutionName ? value : f.institution,
     }));
   };
+  // A place change clears the message only of the boxes it fills in: a box emptied (its list
+  // changed, or the saved place is not in it) keeps saying what is wrong.
+  const placeChanged = (change: Partial<FormState>) =>
+    setFieldErrors((errors) =>
+      Object.fromEntries(Object.entries(errors).filter(([k]) => !change[k as keyof FormState])),
+    );
   const by = form.registeredBy;
   // The same lists for the participant's address and the halaqa's place.
   const placeLabels: PlaceLabels = {
@@ -701,7 +722,6 @@ function RegistrationForm({
     try {
       const prepared = await preparePhoto(file, { passport: true });
       setPhoto(prepared);
-      setPreview(URL.createObjectURL(prepared));
     } catch (err) {
       setFieldErrors((f) => ({
         ...f,
@@ -725,7 +745,6 @@ function RegistrationForm({
     try {
       const prepared = await preparePhoto(file, { maxSide: 1400 }); // the text must stay readable, and light enough for 2G
       setIdDocument(prepared);
-      setIdPreview(URL.createObjectURL(prepared));
     } catch {
       setFieldErrors((f) => ({ ...f, idDocument: tr.errPhotoUnusable }));
     } finally {
@@ -936,7 +955,7 @@ function RegistrationForm({
             value={form}
             onChange={(change) => {
               setForm((f) => ({ ...f, ...change }));
-              setFieldErrors(({ province: _p, commune: _c, zone: _z, quartier: _q, ...rest }) => rest);
+              placeChanged(change);
             }}
             errors={fieldErrors}
             labels={placeLabels}
@@ -963,8 +982,9 @@ function RegistrationForm({
                 variant="ghost"
                 colorPalette="brand"
                 onClick={() => {
-                  setForm((f) => ({ ...f, ...asHalaqaPlace({ province: f.province, commune: f.commune, zone: f.zone, quartier: f.quartier }) }));
-                  setFieldErrors(({ institutionProvince: _p, institutionCommune: _c, institutionZone: _z, institutionQuartier: _q, ...rest }) => rest);
+                  const same = asHalaqaPlace({ province: form.province, commune: form.commune, zone: form.zone, quartier: form.quartier });
+                  setForm((f) => ({ ...f, ...same }));
+                  placeChanged(same);
                 }}
               >
                 <MapPin /> {tr.sameAddress}
@@ -974,8 +994,9 @@ function RegistrationForm({
           <PlacePicker
             value={halaqaPlace(form)}
             onChange={(change) => {
-              setForm((f) => ({ ...f, ...asHalaqaPlace(change) }));
-              setFieldErrors(({ institutionProvince: _p, institutionCommune: _c, institutionZone: _z, institutionQuartier: _q, ...rest }) => rest);
+              const halaqa = asHalaqaPlace(change);
+              setForm((f) => ({ ...f, ...halaqa }));
+              placeChanged(halaqa);
             }}
             errors={{
               province: fieldErrors.institutionProvince,
